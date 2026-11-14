@@ -13,6 +13,9 @@ struct SourceEditor: NSViewRepresentable {
     let view = PrivateTextView(frame: NSRect(x: 0, y: 0, width: 640, height: 400))
     view.isRichText = false
     view.writingToolsBehavior = .none
+    view.usesFindPanel = false
+    view.usesFindBar = false
+    view.isIncrementalSearchingEnabled = false
     view.isAutomaticSpellingCorrectionEnabled = false
     view.isContinuousSpellCheckingEnabled = false
     view.isGrammarCheckingEnabled = false
@@ -52,6 +55,9 @@ struct SourceEditor: NSViewRepresentable {
       view.textStorage?.setAttributedString(NSAttributedString(string: ""))
     }
     scroll.documentView = nil
+    scroll.verticalRulerView?.clientView = nil
+    scroll.verticalRulerView = nil
+    coordinator.parent = SourceEditor(text: "", path: "", onChange: { _ in }, onSelection: { _ in })
   }
   func updateNSView(_ scroll: NSScrollView, context: Context) {
     context.coordinator.parent = self
@@ -126,6 +132,25 @@ struct SourceEditor: NSViewRepresentable {
 }
 
 final class PrivateTextView: NSTextView {
+  // Cocoa's shared Find pasteboard and service/print/speech actions bypass our explicit copy policy.
+  override func performFindPanelAction(_ sender: Any?) {}
+  override func startSpeaking(_ sender: Any?) {}
+  override func printView(_ sender: Any?) {}
+  override func validRequestor(
+    forSendType sendType: NSPasteboard.PasteboardType?, returnType: NSPasteboard.PasteboardType?
+  ) -> Any? { nil }
+  override func menu(for event: NSEvent) -> NSMenu? {
+    let menu = NSMenu()
+    for (title, action) in [
+      (L("Cut"), #selector(cut(_:))), (L("Copy"), #selector(copy(_:))), (L("Paste"), #selector(paste(_:))),
+      (L("Select all"), #selector(selectAll(_:))),
+    ] {
+      let item = NSMenuItem(title: title, action: action, keyEquivalent: "")
+      item.target = self; menu.addItem(item)
+    }
+    return menu
+  }
+
   override func paste(_ sender: Any?) { insertPlainText(from: .general) }
 
   @discardableResult
@@ -136,12 +161,13 @@ final class PrivateTextView: NSTextView {
   }
   override func pasteAsPlainText(_ sender: Any?) { paste(sender) }
 
-  override func copy(_ sender: Any?) {
+  override func copy(_ sender: Any?) { _ = copySelection() }
+  private func copySelection() -> Bool {
     let source = string as NSString
     let selection = selectedRanges.map { source.substring(with: $0.rangeValue) }.joined(separator: "\n")
-    SecureClipboard.copy(selection)
+    return SecureClipboard.copy(selection)
   }
-  override func cut(_ sender: Any?) { copy(sender); delete(sender) }
+  override func cut(_ sender: Any?) { if copySelection() { delete(sender) } }
   override func readSelection(from pboard: NSPasteboard, type: NSPasteboard.PasteboardType) -> Bool {
     guard type == .string else { return false }
     return insertPlainText(from: pboard)

@@ -59,47 +59,136 @@ public enum ContentError: Error, LocalizedError, Equatable {
 }
 
 public enum FileImporter {
-  /// Source files remain at their original locations. No extracted file is written to disk.
+  private struct PathRegistry {
+    var directories = Set<String>()
+    var files = Set<String>()
+    var explicit = Set<String>()
+
+    mutating func register(_ path: String, directory: Bool, maximumNodes: Int) throws {
+      let key = path.folding(options: .caseInsensitive, locale: Locale(identifier: "en_US_POSIX"))
+        .precomposedStringWithCanonicalMapping
+      guard explicit.insert(key).inserted else { throw ContentError.duplicatePath }
+      let components = key.split(separator: "/")
+      for count in 1..<components.count {
+        let ancestor = components.prefix(count).joined(separator: "/")
+        guard !files.contains(ancestor) else { throw ContentError.duplicatePath }
+        directories.insert(ancestor)
+        guard directories.count + files.count <= maximumNodes else { throw ContentError.limitExceeded }
+      }
+      if directory {
+        guard !files.contains(key) else { throw ContentError.duplicatePath }
+        directories.insert(key)
+      } else {
+        guard !directories.contains(key) else { throw ContentError.duplicatePath }
+        files.insert(key)
+      }
+      guard directories.count + files.count <= maximumNodes else { throw ContentError.limitExceeded }
+    }
+  }
+
+  private struct Budget {
+    var entries = 0
+    var bytes = 0
+
+    mutating func visit(limits: ImportLimits) throws {
+      guard entries < limits.maximumFiles else { throw ContentError.limitExceeded }
+      entries += 1
+    }
+
+    mutating func reserve(_ count: Int, limits: ImportLimits) throws {
+      guard count >= 0, count <= limits.maximumFileBytes,
+        count <= limits.maximumTotalBytes - bytes
+      else { throw ContentError.limitExceeded }
+      bytes += count
+    }
+  }
+
+  private struct ZIPEntry {
+    var path: String
+    var directory: Bool
+    var method: Int
+    var checksum: UInt32
+    var size: Int
+    var payload: Range<Int>
+    var record: Range<Int>
+  }
+
+  private static func validate(_ limits: ImportLimits) throws {
+    let hard = ImportLimits.default
+    guard (0...hard.maximumFiles).contains(limits.maximumFiles),
+      (0...hard.maximumFileBytes).contains(limits.maximumFileBytes),
+      (0...hard.maximumTotalBytes).contains(limits.maximumTotalBytes),
+      (0...hard.maximumArchiveBytes).contains(limits.maximumArchiveBytes)
+    else { throw ContentError.limitExceeded }
+  }
+
+  /// Import is all-or-nothing. Only bounded, in-memory results leave this method.
   public static func load(urls: [URL], limits: ImportLimits = .default) throws -> [ImportedFile] {
+    try validate(limits)
+    guard urls.count <= limits.maximumFiles else { throw ContentError.limitExceeded }
     var imported: [ImportedFile] = []
-    var paths = Set<String>()
-    var totalBytes = 0
-    var visitedItems = 0
+    var registry = PathRegistry()
+    var budget = Budget()
     for url in urls {
-      guard url.isFileURL else { throw ContentError.unsafePath }
+      guard url.isFileURL, !url.path.utf8.contains(0) else { throw ContentError.unsafePath }
+      let path = try safePath(url.lastPathComponent)
       let scoped = url.startAccessingSecurityScopedResource()
       defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-      let descriptor = open(url.path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
-      guard descriptor >= 0 else { throw ContentError.unreadableFile }
+      // O_NOFOLLOW alone covers only the final component. This rejects symlinks in every ancestor.
+      let descriptor = open(sourcePath(url), O_RDONLY | O_NOFOLLOW_ANY | O_NONBLOCK | O_CLOEXEC)
+      guard descriptor >= 0 else {
+        throw errno == ELOOP ? ContentError.unsafePath : ContentError.unreadableFile
+      }
       defer { close(descriptor) }
-      let path = try safePath(url.lastPathComponent)
+      try budget.visit(limits: limits)
       var metadata = stat()
       guard fstat(descriptor, &metadata) == 0 else { throw ContentError.unreadableFile }
-      if metadata.st_mode & S_IFMT == S_IFDIR {
+      switch metadata.st_mode & S_IFMT {
+      case S_IFDIR:
+        try registry.register(path, directory: true, maximumNodes: limits.maximumFiles)
         try walk(
           descriptor: descriptor, prefix: path, limits: limits, files: &imported,
-          paths: &paths, totalBytes: &totalBytes, visitedItems: &visitedItems)
-      } else if metadata.st_mode & S_IFMT == S_IFREG {
+          registry: &registry, budget: &budget)
+      case S_IFREG:
         if url.pathExtension.lowercased() == "zip" {
           let data = try readFile(descriptor: descriptor, maximumBytes: limits.maximumArchiveBytes)
-          for file in try readZIP(data, limits: limits) {
-            try append(file, limits: limits, files: &imported, paths: &paths, totalBytes: &totalBytes)
-          }
+          imported += try readArchive(data, limits: limits, registry: &registry, budget: &budget)
         } else {
-          let data = try readFile(descriptor: descriptor, maximumBytes: limits.maximumFileBytes)
-          try append(
-            ImportedFile(path: path, data: data), limits: limits, files: &imported,
-            paths: &paths, totalBytes: &totalBytes)
+          try registry.register(path, directory: false, maximumNodes: limits.maximumFiles)
+          let data = try readFile(
+            descriptor: descriptor,
+            maximumBytes: min(limits.maximumFileBytes, limits.maximumTotalBytes - budget.bytes))
+          try budget.reserve(data.count, limits: limits)
+          imported.append(ImportedFile(path: path, data: data))
         }
-      } else {
+      default:
         throw ContentError.unsupportedFile
       }
     }
     return imported.sorted { $0.path.localizedStandardCompare($1.path) == .orderedAscending }
   }
 
-  /// Strict ZIP reader; central-directory metadata is checked before any decompression.
+  // Foundation may retain these root-owned macOS aliases even after resolvingSymlinksInPath.
+  // Expand only the three fixed system aliases; never resolve user-controlled path components.
+  private static func sourcePath(_ url: URL) -> String {
+    let path = url.path
+    for alias in ["/var", "/tmp", "/etc"] {
+      if path == alias || path.hasPrefix(alias + "/") { return "/private" + path }
+    }
+    return path
+  }
+
   public static func readZIP(_ data: Data, limits: ImportLimits = .default) throws -> [ImportedFile] {
+    try validate(limits)
+    var registry = PathRegistry()
+    var budget = Budget()
+    return try readArchive(data, limits: limits, registry: &registry, budget: &budget)
+  }
+
+  /// Preflight all paths, sizes, records and descriptors before allocating decompression output.
+  private static func readArchive(
+    _ data: Data, limits: ImportLimits, registry: inout PathRegistry, budget: inout Budget
+  ) throws -> [ImportedFile] {
     guard data.count >= 22, data.count <= limits.maximumArchiveBytes else {
       throw ContentError.invalidArchive
     }
@@ -108,14 +197,31 @@ public enum FileImporter {
       guard offset >= 0, offset <= bytes.count - 2 else { throw ContentError.invalidArchive }
       return Int(bytes[offset]) | (Int(bytes[offset + 1]) << 8)
     }
-    func u32(_ offset: Int) throws -> Int {
-      try u16(offset) | (u16(offset + 2) << 16)
+    func u32(_ offset: Int) throws -> Int { try u16(offset) | (u16(offset + 2) << 16) }
+    func validateExtra(_ range: Range<Int>, name: Data) throws {
+      var cursor = range.lowerBound
+      var seen = Set<Int>()
+      while cursor < range.upperBound {
+        guard cursor + 4 <= range.upperBound else { throw ContentError.invalidArchive }
+        let kind = try u16(cursor)
+        let length = try u16(cursor + 2)
+        let start = cursor + 4
+        guard length <= range.upperBound - start, seen.insert(kind).inserted else {
+          throw ContentError.invalidArchive
+        }
+        if kind == 0x0001 { throw ContentError.unsupportedArchive }
+        if kind == 0x7075 {
+          guard length >= 5, bytes[start] == 1,
+            try u32(start + 1) == Int(crc(name)),
+            Data(bytes[(start + 5)..<(start + length)]) == name
+          else { throw ContentError.unsafePath }
+        }
+        cursor = start + length
+      }
     }
     var end: Int?
     for index in stride(from: bytes.count - 22, through: max(0, bytes.count - 65_557), by: -1) {
-      if try u32(index) == 0x0605_4b50,
-        try index + 22 + u16(index + 20) == bytes.count
-      {
+      if try u32(index) == 0x0605_4b50, try index + 22 + u16(index + 20) == bytes.count {
         end = index
         break
       }
@@ -125,22 +231,19 @@ public enum FileImporter {
     guard try u16(end + 4) == 0, try u16(end + 6) == 0,
       try u16(end + 8) == count, count != 0xffff
     else { throw ContentError.unsupportedArchive }
-    guard count <= limits.maximumFiles else { throw ContentError.limitExceeded }
+    guard count <= limits.maximumFiles - budget.entries else { throw ContentError.limitExceeded }
     let directorySize = try u32(end + 12)
     var cursor = try u32(end + 16)
     let directoryStart = cursor
-    guard cursor >= 0, directorySize <= end, cursor + directorySize == end else {
+    guard directorySize <= end, cursor + directorySize == end else {
       throw ContentError.invalidArchive
     }
-    var files: [ImportedFile] = []
-    var paths = Set<String>()
-    var allPaths = Set<String>()
-    var totalBytes = 0
-    var ranges: [Range<Int>] = []
+    var entries: [ZIPEntry] = []
     for _ in 0..<count {
       guard cursor + 46 <= end, try u32(cursor) == 0x0201_4b50 else {
         throw ContentError.invalidArchive
       }
+      let version = try u16(cursor + 6)
       let flags = try u16(cursor + 8)
       let method = try u16(cursor + 10)
       let checksum = UInt32(try u32(cursor + 16))
@@ -151,112 +254,135 @@ public enum FileImporter {
       let commentSize = try u16(cursor + 32)
       let attributes = try u32(cursor + 38)
       let local = try u32(cursor + 42)
-      guard flags & 0x2041 == 0, [0, 8].contains(method),
+      guard version <= 20, flags & ~0x080e == 0, [0, 8].contains(method),
+        method == 8 || flags & 6 == 0,
         size != 0xffff_ffff, compressedSize != 0xffff_ffff, local != 0xffff_ffff,
         try u16(cursor + 34) == 0
       else { throw ContentError.unsupportedArchive }
-      let entryEnd = cursor + 46 + nameSize + extraSize + commentSize
+      let extraStart = cursor + 46 + nameSize
+      let entryEnd = extraStart + extraSize + commentSize
       guard nameSize > 0, entryEnd <= end else { throw ContentError.invalidArchive }
-      let rawName = Data(bytes[(cursor + 46)..<(cursor + 46 + nameSize)])
+      let rawName = Data(bytes[(cursor + 46)..<extraStart])
       guard let name = String(data: rawName, encoding: .utf8) else { throw ContentError.unsafePath }
       let directory = name.hasSuffix("/")
       let path = try safePath(directory ? String(name.dropLast()) : name)
-      guard allPaths.insert(path.lowercased()).inserted else { throw ContentError.duplicatePath }
+      try validateExtra(extraStart..<(extraStart + extraSize), name: rawName)
+      try budget.visit(limits: limits)
+      try registry.register(path, directory: directory, maximumNodes: limits.maximumFiles)
       let unixType = (attributes >> 16) & 0xf000
-      guard unixType == 0 || unixType == 0x8000 || (directory && unixType == 0x4000) else {
-        throw ContentError.unsafePath
+      guard unixType == 0 || unixType == 0x8000 || (directory && unixType == 0x4000),
+        attributes & 0x10 == 0 || directory
+      else { throw ContentError.unsafePath }
+      if directory {
+        guard size == 0 else { throw ContentError.invalidArchive }
+      } else {
+        try budget.reserve(size, limits: limits)
       }
-      guard size <= limits.maximumFileBytes,
-        size <= limits.maximumTotalBytes - totalBytes
-      else { throw ContentError.limitExceeded }
-      guard local >= 0, local + 30 <= directoryStart,
-        try u32(local) == 0x0403_4b50, try u16(local + 6) == flags,
-        try u16(local + 8) == method
+      guard local + 30 <= directoryStart,
+        try u32(local) == 0x0403_4b50, try u16(local + 4) == version,
+        try u16(local + 6) == flags, try u16(local + 8) == method
       else { throw ContentError.invalidArchive }
       let localNameSize = try u16(local + 26)
       let localExtraSize = try u16(local + 28)
-      let payloadStart = local + 30 + localNameSize + localExtraSize
+      let localExtraStart = local + 30 + localNameSize
+      let payloadStart = localExtraStart + localExtraSize
       guard payloadStart <= directoryStart, compressedSize <= directoryStart - payloadStart,
         localNameSize == nameSize,
-        Data(bytes[(local + 30)..<(local + 30 + localNameSize)]) == rawName
+        Data(bytes[(local + 30)..<localExtraStart]) == rawName
       else { throw ContentError.invalidArchive }
+      try validateExtra(localExtraStart..<payloadStart, name: rawName)
+      var recordEnd = payloadStart + compressedSize
       if flags & 8 == 0 {
         guard try u32(local + 14) == Int(checksum), try u32(local + 18) == compressedSize,
           try u32(local + 22) == size
         else { throw ContentError.invalidArchive }
-      }
-      let entryRange = local..<(payloadStart + compressedSize)
-      guard !ranges.contains(where: { $0.overlaps(entryRange) }) else {
-        throw ContentError.invalidArchive
-      }
-      ranges.append(entryRange)
-      let compressed = Array(bytes[payloadStart..<(payloadStart + compressedSize)])
-      let content: Data
-      if method == 0 {
-        guard compressedSize == size else { throw ContentError.invalidArchive }
-        content = Data(compressed)
       } else {
-        // One extra byte permits zlib to finish an empty raw stream.
-        var output = [UInt8](repeating: 0, count: max(1, size))
-        let result = compressed.withUnsafeBufferPointer { input in
-          output.withUnsafeMutableBufferPointer { buffer in
-            sandbox_inflate(input.baseAddress, UInt32(compressedSize), buffer.baseAddress, UInt32(size))
+        guard try [0, Int(checksum)].contains(u32(local + 14)),
+          try [0, compressedSize].contains(u32(local + 18)),
+          try [0, size].contains(u32(local + 22))
+        else { throw ContentError.invalidArchive }
+        // Both classic descriptor encodings are valid, including a CRC equal to the signature.
+        let candidates = [recordEnd, recordEnd + 4]
+        var descriptorEnd: Int?
+        for start in candidates {
+          guard start + 12 <= directoryStart,
+            try start == recordEnd || u32(recordEnd) == 0x0807_4b50
+          else { continue }
+          if try u32(start) == Int(checksum), try u32(start + 4) == compressedSize,
+            try u32(start + 8) == size
+          {
+            descriptorEnd = start + 12
+            break
           }
         }
-        guard result == Z_OK else { throw ContentError.invalidArchive }
-        content = Data(output.prefix(size))
+        guard let descriptorEnd else { throw ContentError.invalidArchive }
+        recordEnd = descriptorEnd
       }
-      let actualCRC = content.withUnsafeBytes { buffer in
-        sandbox_crc32(buffer.bindMemory(to: UInt8.self).baseAddress, UInt32(content.count))
-      }
-      guard actualCRC == checksum else { throw ContentError.invalidArchive }
-      if directory {
-        guard size == 0 else { throw ContentError.invalidArchive }
-      } else {
-        try append(
-          ImportedFile(path: path, data: content), limits: limits, files: &files,
-          paths: &paths, totalBytes: &totalBytes)
-      }
+      entries.append(
+        ZIPEntry(
+          path: path, directory: directory, method: method, checksum: checksum, size: size,
+          payload: payloadStart..<(payloadStart + compressedSize), record: local..<recordEnd))
       cursor = entryEnd
     }
     guard cursor == end else { throw ContentError.invalidArchive }
+    let ordered = entries.sorted { $0.record.lowerBound < $1.record.lowerBound }
+    for index in 1..<max(1, ordered.count) {
+      guard ordered[index - 1].record.upperBound <= ordered[index].record.lowerBound else {
+        throw ContentError.invalidArchive
+      }
+    }
+    var files: [ImportedFile] = []
+    for entry in entries {
+      let content: Data
+      if entry.method == 0 {
+        guard entry.payload.count == entry.size else { throw ContentError.invalidArchive }
+        content = Data(bytes[entry.payload])
+      } else {
+        var output = [UInt8](repeating: 0, count: max(1, entry.size))
+        let result = bytes.withUnsafeBufferPointer { input in
+          output.withUnsafeMutableBufferPointer { buffer in
+            sandbox_inflate(
+              input.baseAddress?.advanced(by: entry.payload.lowerBound), UInt32(entry.payload.count),
+              buffer.baseAddress, UInt32(entry.size))
+          }
+        }
+        guard result == Z_OK else { throw ContentError.invalidArchive }
+        content = Data(output.prefix(entry.size))
+      }
+      guard crc(content) == entry.checksum else { throw ContentError.invalidArchive }
+      if !entry.directory { files.append(ImportedFile(path: entry.path, data: content)) }
+    }
     return files.sorted { $0.path < $1.path }
   }
 
+  private static func crc(_ data: Data) -> UInt32 {
+    data.withUnsafeBytes { buffer in
+      sandbox_crc32(buffer.bindMemory(to: UInt8.self).baseAddress, UInt32(data.count))
+    }
+  }
+
   public static func safePath(_ path: String) throws -> String {
-    guard !path.isEmpty, path.utf8.count <= 1_024, !path.hasPrefix("/"),
-      !path.contains("\\"), !path.contains(":"),
-      !path.unicodeScalars.contains(where: { CharacterSet.controlCharacters.contains($0) })
+    guard path.utf8.count <= 1_024 else { throw ContentError.unsafePath }
+    let normalized = path.precomposedStringWithCanonicalMapping
+    guard !normalized.isEmpty, normalized.utf8.count <= 1_024, !normalized.hasPrefix("/"),
+      !normalized.contains("\\"), !normalized.contains(":"),
+      !normalized.unicodeScalars.contains(where: {
+        CharacterSet.controlCharacters.contains($0)
+          || (0x202a...0x202e).contains($0.value) || (0x2066...0x2069).contains($0.value)
+      })
     else { throw ContentError.unsafePath }
-    let components = path.split(separator: "/", omittingEmptySubsequences: false)
+    let components = normalized.split(separator: "/", omittingEmptySubsequences: false)
     guard components.count <= 64,
       components.allSatisfy({ !$0.isEmpty && $0 != "." && $0 != ".." && $0.utf8.count <= 255 })
     else { throw ContentError.unsafePath }
-    return path.precomposedStringWithCanonicalMapping
-  }
-
-  private static func append(
-    _ file: ImportedFile, limits: ImportLimits, files: inout [ImportedFile],
-    paths: inout Set<String>, totalBytes: inout Int
-  ) throws {
-    let normalized = try safePath(file.path).lowercased()
-    guard !paths.contains(normalized),
-      !paths.contains(where: { $0.hasPrefix(normalized + "/") || normalized.hasPrefix($0 + "/") })
-    else { throw ContentError.duplicatePath }
-    guard files.count < limits.maximumFiles, file.data.count <= limits.maximumFileBytes,
-      file.data.count <= limits.maximumTotalBytes - totalBytes
-    else { throw ContentError.limitExceeded }
-    paths.insert(normalized)
-    totalBytes += file.data.count
-    files.append(ImportedFile(path: try safePath(file.path), data: file.data))
+    return normalized
   }
 
   private static func walk(
-    descriptor: Int32, prefix: String, limits: ImportLimits,
-    files: inout [ImportedFile], paths: inout Set<String>, totalBytes: inout Int,
-    visitedItems: inout Int
+    descriptor: Int32, prefix: String, limits: ImportLimits, files: inout [ImportedFile],
+    registry: inout PathRegistry, budget: inout Budget
   ) throws {
-    let copy = dup(descriptor)
+    let copy = fcntl(descriptor, F_DUPFD_CLOEXEC, 0)
     guard copy >= 0 else { throw ContentError.unreadableFile }
     guard let directory = fdopendir(copy) else {
       close(copy)
@@ -276,8 +402,7 @@ public enum FileImporter {
       }
       guard let name = decodedName else { throw ContentError.unsafePath }
       if name == "." || name == ".." { continue }
-      visitedItems += 1
-      guard visitedItems <= limits.maximumFiles else { throw ContentError.limitExceeded }
+      try budget.visit(limits: limits)
       let path = try safePath(prefix + "/" + name)
       let child = openat(descriptor, name, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
       guard child >= 0 else { throw ContentError.unsafePath }
@@ -286,14 +411,17 @@ public enum FileImporter {
       guard fstat(child, &metadata) == 0 else { throw ContentError.unreadableFile }
       switch metadata.st_mode & S_IFMT {
       case S_IFDIR:
+        try registry.register(path, directory: true, maximumNodes: limits.maximumFiles)
         try walk(
           descriptor: child, prefix: path, limits: limits, files: &files,
-          paths: &paths, totalBytes: &totalBytes, visitedItems: &visitedItems)
+          registry: &registry, budget: &budget)
       case S_IFREG:
-        let data = try readFile(descriptor: child, maximumBytes: limits.maximumFileBytes)
-        try append(
-          ImportedFile(path: path, data: data), limits: limits, files: &files,
-          paths: &paths, totalBytes: &totalBytes)
+        try registry.register(path, directory: false, maximumNodes: limits.maximumFiles)
+        let data = try readFile(
+          descriptor: child,
+          maximumBytes: min(limits.maximumFileBytes, limits.maximumTotalBytes - budget.bytes))
+        try budget.reserve(data.count, limits: limits)
+        files.append(ImportedFile(path: path, data: data))
       default:
         throw ContentError.unsupportedFile
       }
@@ -301,11 +429,11 @@ public enum FileImporter {
   }
 
   private static func readFile(descriptor: Int32, maximumBytes: Int) throws -> Data {
-    var metadata = stat()
-    guard fstat(descriptor, &metadata) == 0, metadata.st_mode & S_IFMT == S_IFREG else {
+    var before = stat()
+    guard fstat(descriptor, &before) == 0, before.st_mode & S_IFMT == S_IFREG else {
       throw ContentError.unsupportedFile
     }
-    guard metadata.st_size >= 0, metadata.st_size <= maximumBytes else {
+    guard before.st_size >= 0, before.st_size <= maximumBytes else {
       throw ContentError.limitExceeded
     }
     var data = Data()
@@ -320,6 +448,14 @@ public enum FileImporter {
       guard count <= maximumBytes - data.count else { throw ContentError.limitExceeded }
       data.append(contentsOf: chunk.prefix(count))
     }
+    var after = stat()
+    guard fstat(descriptor, &after) == 0, before.st_size == after.st_size,
+      Int64(data.count) == before.st_size,
+      before.st_mtimespec.tv_sec == after.st_mtimespec.tv_sec,
+      before.st_mtimespec.tv_nsec == after.st_mtimespec.tv_nsec,
+      before.st_ctimespec.tv_sec == after.st_ctimespec.tv_sec,
+      before.st_ctimespec.tv_nsec == after.st_ctimespec.tv_nsec
+    else { throw ContentError.unreadableFile }
     return data
   }
 }

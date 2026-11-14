@@ -168,3 +168,15 @@
 "Uploading snapshot…" = "Uploading snapshot…";
 
 "The upload did not complete. Check the URL and connection." = "The upload did not complete. Check the URL and connection.";
+
+"Cut" = "Cut";
+
+"Copy" = "Copy";
+
+"Paste" = "Paste";
+
+"Select all" = "Select all";
+
+"The clipboard could not be updated." = "The clipboard could not be updated.";
+
+"Network uploads require a trusted Developer ID build. This local build remains offline." = "Network uploads require a trusted Developer ID build. This local build remains offline.";

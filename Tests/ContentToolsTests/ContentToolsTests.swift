@@ -5,7 +5,8 @@ import XCTest
 
 final class ContentToolsTests: XCTestCase {
   func testImportsFolderWithoutWritingPlaintextCopies() throws {
-    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    let root = FileManager.default.temporaryDirectory.resolvingSymlinksInPath().appendingPathComponent(
+      UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: root) }
     try FileManager.default.createDirectory(
       at: root.appendingPathComponent("nested"), withIntermediateDirectories: true)
@@ -18,7 +19,8 @@ final class ContentToolsTests: XCTestCase {
   }
 
   func testRejectsDirectorySymlinksAndFileLimits() throws {
-    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    let root = FileManager.default.temporaryDirectory.resolvingSymlinksInPath().appendingPathComponent(
+      UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: root) }
     try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
     try Data("12345".utf8).write(to: root.appendingPathComponent("large.txt"))

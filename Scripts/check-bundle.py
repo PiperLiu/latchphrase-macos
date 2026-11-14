@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Verify the deliverable's signed security boundary, not just source plist files."""
+import importlib.util
 import plistlib
 import subprocess
 import sys
@@ -22,14 +23,27 @@ for bundle in [app, broker]:
 main = entitlements(app)
 network = entitlements(broker)
 assert main == {"com.apple.security.app-sandbox": True, "com.apple.security.files.user-selected.read-write": True}, main
-assert network == {"com.apple.security.app-sandbox": True, "com.apple.security.network.client": True}, network
+module_spec = importlib.util.spec_from_file_location("configure_peer", Path(__file__).with_name("configure-peer.py"))
+peer = importlib.util.module_from_spec(module_spec)
+module_spec.loader.exec_module(peer)
+main_team = peer.trusted_team(app)
+broker_team = peer.trusted_team(broker)
+assert main_team == broker_team, "The app and broker must have matching trusted signing identities."
+enabled = main_team is not None
+expected_network = {"com.apple.security.app-sandbox": True}
+if enabled:
+    expected_network["com.apple.security.network.client"] = True
+assert network == expected_network, network
+app_info = plistlib.loads((app / "Contents/Info.plist").read_bytes())
+assert app_info["LatchphraseNetworkUploadsEnabled"] is enabled
 assert plistlib.loads((app / "Contents/Info.plist").read_bytes())["CFBundleIdentifier"] == "dev.piperliu.latchphrase"
 assert plistlib.loads((broker / "Contents/Info.plist").read_bytes())["CFBundleIdentifier"] == "dev.piperliu.latchphrase.NetworkBroker"
 assert (app / "Contents/MacOS/Latchphrase").is_file()
 assert (broker / "Contents/MacOS/NetworkBroker").is_file()
 broker_info = plistlib.loads((broker / "Contents/Info.plist").read_bytes())
 requirement = broker_info["LatchphraseClientRequirement"]
-assert 'identifier "dev.piperliu.latchphrase"' in requirement
+assert requirement == peer.client_requirement(main_team)
+assert broker_info["LatchphraseNetworkUploadsEnabled"] is enabled
 assert (app / "Contents/Resources/AppIcon.icns").is_file()
 assert (app / "Contents/Resources/PrivacyInfo.xcprivacy").is_file()
-print("Bundle verified: UI has no network entitlement; XPC broker has no user-file entitlement; both use Hardened Runtime.")
+print("Bundle verified: UI offline; helper upload " + ("enabled for trusted Developer ID" if enabled else "disabled and OS-blocked") + "; Hardened Runtime enabled.")

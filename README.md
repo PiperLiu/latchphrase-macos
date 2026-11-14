@@ -13,7 +13,7 @@ open dist/Latchphrase.app
 
 Open `Package.swift` in Xcode for development, or use `make build`. The packaged app is required to exercise the sandbox and embedded XPC service. A direct `swift run` is not a security-equivalent application.
 
-The default build is ad-hoc signed for this Mac. Set `SIGNING_IDENTITY` to an appropriate Apple signing identity for distribution. See [development](spec/development.md). App Store submission and notarization are not completed by a local build. Device-key enrollment may fail without a suitable signing identity; password unlock remains available and enrollment errors are surfaced.
+The default build is ad-hoc signed for this Mac and has network uploads disabled in both code and the helper’s OS entitlements. Set `SIGNING_IDENTITY` to a verified Developer ID Application identity to enable the separately authenticated upload capability for distribution. See [development](spec/development.md). App Store submission and notarization are not completed by a local build. Device-key enrollment may fail without a suitable signing identity; password unlock remains available and enrollment errors are surfaced.
 
 ## First project
 
@@ -33,7 +33,7 @@ Clipboard content is outside the vault. Latchphrase marks its copies transient/c
 
 ## Network
 
-The main app has **no network entitlement**. The status button opens per-project exact-host upload rules and activity. Adding a hostname makes no connection. An explicit action can send an independently password-encrypted snapshot to a presigned HTTPS PUT URL, including compatible S3 endpoints, through a separately sandboxed XPC helper. No background sync, credentials manager, website browser, or telemetry is included.
+The main app has **no network entitlement**. The status button opens per-project exact-host upload rules and activity. Adding a hostname makes no connection. In a verified Developer ID build, an explicit action can send an independently password-encrypted snapshot to a presigned HTTPS PUT URL, including compatible S3 endpoints, through a separately sandboxed and authenticated XPC helper. Ad-hoc local builds keep that helper OS-blocked from networking and disable the upload action. No background sync, credentials manager, website browser, or telemetry is included.
 
 ## Validation and specifications
 

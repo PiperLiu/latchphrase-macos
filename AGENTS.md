@@ -6,7 +6,7 @@ Latchphrase is a native macOS 26+ encrypted project reader and lightweight edito
 
 The app process MUST NOT receive network client/server entitlements. Plaintext project contents, names, directory trees, prompt snapshots, and decrypted media MUST stay in app memory. Never create a plaintext working directory, temporary preview file, autosave document, log, search index, crash attachment, or restored window state containing project data. Use VaultCore for every project write. User-authorized clipboard copy is the only plaintext output in v0.1. Imported originals remain untouched.
 
-Network access belongs exclusively to the embedded sandboxed XPC broker. It accepts an explicit encrypted-package upload, validates the exact hostname and envelope shape, and never obtains a decryption key. Do not add WebKit, analytics, update checks, remote previews, plugins, shell execution, terminal, LSP, or new dependencies without assessing their security boundary and updating the threat model.
+Network access belongs exclusively to the embedded sandboxed XPC broker in verified Developer ID builds. Local/ad-hoc builds MUST leave both processes without networking and reject all broker callers; never restore identifier-only peer authentication. The enabled broker accepts explicit canonical encrypted-package uploads, validates exact hostnames, and never obtains a decryption key. Locking must revoke pending exports and cancel broker connections/transport. Do not add WebKit, analytics, update checks, remote previews, plugins, shell execution, terminal, LSP, or new dependencies without assessing their security boundary and updating the threat model.
 
 ## Repository map
 

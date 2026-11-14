@@ -24,6 +24,10 @@ public enum VaultKeychain {
   }
 
   public static func save(key: Data, projectID: UUID) throws {
+    try save(key: key, projectID: projectID, client: SystemVaultKeychainClient())
+  }
+
+  static func save(key: Data, projectID: UUID, client: any VaultKeychainClient) throws {
     guard key.count == 32 else { throw VaultError.authenticationFailed }
     var error: Unmanaged<CFError>?
     guard
@@ -33,17 +37,26 @@ public enum VaultKeychain {
       if let error { throw error.takeRetainedValue() as Error }
       throw VaultKeychainError(status: errSecParam)
     }
-    // Remove an existing item only after validating the replacement access-control object.
-    try remove(projectID: projectID)
+    let changes: [String: Any] = [
+      kSecAttrAccessControl as String: control,
+      kSecValueData as String: key,
+      kSecAttrLabel as String: "Latchphrase project device unlock",
+    ]
     var attributes = query(projectID)
-    attributes[kSecAttrAccessControl as String] = control
-    attributes[kSecValueData as String] = key
-    attributes[kSecAttrLabel as String] = "Latchphrase project device unlock"
-    let status = SecItemAdd(attributes as CFDictionary, nil)
+    attributes.merge(changes) { _, replacement in replacement }
+    var status = client.add(attributes)
+    if status == errSecDuplicateItem {
+      // Update in place: a failed or cancelled replacement must not delete a working key.
+      status = client.update(query(projectID), attributes: changes)
+    }
     guard status == errSecSuccess else { throw VaultKeychainError(status: status) }
   }
 
   public static func load(projectID: UUID, reason: String) throws -> Data {
+    try load(projectID: projectID, reason: reason, client: SystemVaultKeychainClient())
+  }
+
+  static func load(projectID: UUID, reason: String, client: any VaultKeychainClient) throws -> Data {
     let context = LAContext()
     context.localizedReason = reason
     context.touchIDAuthenticationAllowableReuseDuration = 0
@@ -52,10 +65,11 @@ public enum VaultKeychain {
     attributes[kSecMatchLimit as String] = kSecMatchLimitOne
     attributes[kSecUseAuthenticationContext as String] = context
     var result: CFTypeRef?
-    let status = SecItemCopyMatching(attributes as CFDictionary, &result)
+    let status = client.copyMatching(attributes, result: &result)
     context.invalidate()
-    guard status == errSecSuccess, let key = result as? Data, key.count == 32 else {
-      throw VaultKeychainError(status: status)
+    guard status == errSecSuccess else { throw VaultKeychainError(status: status) }
+    guard let key = result as? Data, key.count == 32 else {
+      throw VaultKeychainError(status: errSecDecode)
     }
     return key
   }
@@ -77,5 +91,22 @@ public enum VaultKeychain {
     let status = SecItemCopyMatching(attributes as CFDictionary, nil)
     context.invalidate()
     return status == errSecSuccess || status == errSecInteractionNotAllowed
+  }
+}
+
+/// Injection stays local to an individual call; production has no mutable test backend.
+protocol VaultKeychainClient {
+  func add(_ attributes: [String: Any]) -> OSStatus
+  func update(_ query: [String: Any], attributes: [String: Any]) -> OSStatus
+  func copyMatching(_ query: [String: Any], result: UnsafeMutablePointer<CFTypeRef?>) -> OSStatus
+}
+
+private struct SystemVaultKeychainClient: VaultKeychainClient {
+  func add(_ attributes: [String: Any]) -> OSStatus { SecItemAdd(attributes as CFDictionary, nil) }
+  func update(_ query: [String: Any], attributes: [String: Any]) -> OSStatus {
+    SecItemUpdate(query as CFDictionary, attributes as CFDictionary)
+  }
+  func copyMatching(_ query: [String: Any], result: UnsafeMutablePointer<CFTypeRef?>) -> OSStatus {
+    SecItemCopyMatching(query as CFDictionary, result)
   }
 }

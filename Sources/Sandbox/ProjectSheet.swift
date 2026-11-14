@@ -103,6 +103,9 @@ struct ProjectSheet: View {
           mode == .newFile ? "untitled.md" : (urls.first?.deletingPathExtension().lastPathComponent ?? "");
         focused = true
       }
+      .onDisappear {
+        password = ""; confirmation = ""; localPassword = ""; name = ""; failure = nil
+      }
       .onChange(of: model.session?.id) { _, value in
         if value != nil && [.create, .unlock, .importPackage].contains(mode) { dismiss() }
       }
@@ -140,12 +143,16 @@ struct ProjectSheet: View {
       model.newFile(path: name)
       if model.error == nil { dismiss() }
     case .exportPackage:
-      guard model.save(), let session = model.session else { return }
+      guard !model.busy, model.save(), let projectID = model.session?.id else { return }
+      let generation = model.securityGeneration
       let panel = NSSavePanel()
-      panel.nameFieldStringValue = session.name + ".latchpkg"
+      panel.nameFieldStringValue = "Latchphrase-export.latchpkg"
       panel.allowedContentTypes = [UTType(filenameExtension: "latchpkg") ?? .data]
       guard panel.runModal() == .OK, let url = panel.url else { return }
-      processing = true; model.busy = true
+      guard let session = model.beginExport(expectedProjectID: projectID, generation: generation) else {
+        return
+      }
+      processing = true
       let store = model.store; let exportPassword = password
       Task {
         do {
@@ -153,7 +160,10 @@ struct ProjectSheet: View {
             .value
           let scoped = url.startAccessingSecurityScopedResource()
           defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-          try data.write(to: url, options: .atomic)
+          guard model.mayFinishExport(projectID: projectID, generation: generation) else {
+            throw CancellationError()
+          }
+          try VaultStore.writePackage(data: data, to: url)
           model.notice = L("Encrypted package exported."); dismiss()
         } catch { failure = L(error.localizedDescription) }
         processing = false; model.busy = false

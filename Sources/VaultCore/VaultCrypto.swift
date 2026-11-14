@@ -68,3 +68,34 @@ enum VaultCrypto {
     Data("latchphrase/v1/key/\(id.uuidString)/\(salt.base64EncodedString())".utf8)
   }
 }
+
+extension VaultKDF {
+  private enum CodingKeys: String, CodingKey, CaseIterable {
+    case algorithm, version, memoryKiB, iterations, parallelism
+  }
+
+  init(from decoder: Decoder) throws {
+    try VaultSchema.requireKeys(CodingKeys.allCases.map(\.rawValue), decoder: decoder)
+    let values = try decoder.container(keyedBy: CodingKeys.self)
+    algorithm = try values.decode(String.self, forKey: .algorithm)
+    version = try values.decode(Int.self, forKey: .version)
+    memoryKiB = try values.decode(UInt32.self, forKey: .memoryKiB)
+    iterations = try values.decode(UInt32.self, forKey: .iterations)
+    parallelism = try values.decode(UInt32.self, forKey: .parallelism)
+  }
+}
+
+/// Unknown v1 fields cannot be used as unencrypted sidecar data on a supposedly sealed package.
+enum VaultSchema {
+  private struct Key: CodingKey {
+    let stringValue: String
+    let intValue: Int? = nil
+    init?(stringValue: String) { self.stringValue = stringValue }
+    init?(intValue: Int) { return nil }
+  }
+
+  static func requireKeys(_ expected: [String], decoder: Decoder) throws {
+    let values = try decoder.container(keyedBy: Key.self)
+    guard Set(values.allKeys.map(\.stringValue)) == Set(expected) else { throw VaultError.unsupportedFormat }
+  }
+}

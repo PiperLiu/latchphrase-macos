@@ -12,7 +12,10 @@ for name in required:
 main = plistlib.loads((root / "Config/Sandbox.entitlements").read_bytes())
 broker = plistlib.loads((root / "Config/NetworkBroker.entitlements").read_bytes())
 assert main == {"com.apple.security.app-sandbox": True, "com.apple.security.files.user-selected.read-write": True}
-assert broker == {"com.apple.security.app-sandbox": True, "com.apple.security.network.client": True}
+assert broker == {"com.apple.security.app-sandbox": True}
+broker_info = plistlib.loads((root / "Config/NetworkBroker-Info.plist").read_bytes())
+assert broker_info["LatchphraseClientRequirement"] == "never"
+assert broker_info["LatchphraseNetworkUploadsEnabled"] is False
 for source in (root / "Sources").rglob("*.swift"):
     text = source.read_text()
     # The broker owns network transport. The app owns no browsing or shell surface.

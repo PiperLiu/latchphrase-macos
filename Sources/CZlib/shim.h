@@ -2,7 +2,7 @@
 #include <stdint.h>
 #include <string.h>
 
-// ZIP deflate uses a raw stream. Require exactly the authenticated-by-CRC size,
+// ZIP deflate uses a raw stream. Require exactly the CRC-checked size,
 // complete stream termination, and no hidden trailing compressed bytes.
 static inline int sandbox_inflate(const uint8_t *input, unsigned inputSize,
                                   uint8_t *output, unsigned outputSize) {

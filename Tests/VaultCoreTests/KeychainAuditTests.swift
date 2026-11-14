@@ -1,0 +1,103 @@
+import Foundation
+import LocalAuthentication
+import Security
+import XCTest
+
+@testable import VaultCore
+
+final class KeychainAuditTests: XCTestCase {
+  func testFailedReenrollmentPreservesPreviouslyWorkingDeviceKey() throws {
+    let oldKey = Data(repeating: 1, count: 32)
+    let client = KeychainFixture(key: oldKey)
+    client.updateStatus = errSecUserCanceled
+    XCTAssertThrowsError(
+      try VaultKeychain.save(key: Data(repeating: 2, count: 32), projectID: UUID(), client: client)
+    ) {
+      XCTAssertEqual(($0 as? VaultKeychainError)?.status, errSecUserCanceled)
+    }
+    XCTAssertEqual(client.key, oldKey, "Cancelling enrollment must not remove the existing device credential")
+    XCTAssertEqual(client.updates, 1)
+  }
+
+  func testReenrollmentUpdatesOnlyScopedItemAndRetainsProtectedACL() throws {
+    let id = UUID()
+    let client = KeychainFixture(key: Data(repeating: 1, count: 32))
+    let replacement = Data(repeating: 2, count: 32)
+    try VaultKeychain.save(key: replacement, projectID: id, client: client)
+    XCTAssertEqual(client.key, replacement)
+    XCTAssertEqual(client.lastQuery?[kSecAttrAccount as String] as? String, id.uuidString)
+    XCTAssertEqual(client.lastQuery?[kSecUseDataProtectionKeychain as String] as? Bool, true)
+    XCTAssertEqual(client.lastQuery?[kSecAttrSynchronizable as String] as? Bool, false)
+    XCTAssertNotNil(client.lastChanges?[kSecAttrAccessControl as String])
+  }
+
+  func testNewEnrollmentFailureDoesNotCreateCredentialOrFallback() throws {
+    let client = KeychainFixture(key: nil)
+    client.addStatus = errSecMissingEntitlement
+    XCTAssertThrowsError(
+      try VaultKeychain.save(key: Data(repeating: 9, count: 32), projectID: UUID(), client: client))
+    XCTAssertNil(client.key)
+    XCTAssertEqual(client.updates, 0)
+  }
+
+  func testMalformedKeychainSuccessAndCanceledRetrievalFailClosed() throws {
+    for malformed in [Data(), Data(repeating: 1, count: 31), Data(repeating: 1, count: 33)] {
+      let client = KeychainFixture(key: malformed)
+      XCTAssertThrowsError(try VaultKeychain.load(projectID: UUID(), reason: "Test unlock", client: client)) {
+        XCTAssertEqual(($0 as? VaultKeychainError)?.status, errSecDecode)
+      }
+    }
+    let client = KeychainFixture(key: Data(repeating: 1, count: 32))
+    client.copyStatus = errSecUserCanceled
+    XCTAssertThrowsError(try VaultKeychain.load(projectID: UUID(), reason: "Test unlock", client: client)) {
+      XCTAssertEqual(($0 as? VaultKeychainError)?.status, errSecUserCanceled)
+    }
+  }
+
+  func testDeviceKeyRetrievalHasFreshAuthenticationContext() throws {
+    let client = KeychainFixture(key: Data(repeating: 3, count: 32))
+    let id = UUID()
+    _ = try VaultKeychain.load(projectID: id, reason: "First", client: client)
+    _ = try VaultKeychain.load(projectID: id, reason: "Second", client: client)
+    XCTAssertEqual(client.contexts.count, 2)
+    XCTAssertFalse(client.contexts[0] === client.contexts[1])
+    XCTAssertEqual(client.reuseDurations, [0, 0])
+  }
+}
+
+/// Models Security.framework failures without enrolling a real credential or claiming biometric validation.
+private final class KeychainFixture: VaultKeychainClient {
+  var key: Data?
+  var addStatus: OSStatus = errSecSuccess
+  var updateStatus: OSStatus = errSecSuccess
+  var copyStatus: OSStatus = errSecSuccess
+  var updates = 0
+  var lastQuery: [String: Any]?
+  var lastChanges: [String: Any]?
+  var contexts: [LAContext] = []
+  var reuseDurations: [TimeInterval] = []
+  init(key: Data?) { self.key = key }
+
+  func add(_ attributes: [String: Any]) -> OSStatus {
+    if key != nil { return errSecDuplicateItem }
+    guard addStatus == errSecSuccess else { return addStatus }
+    key = attributes[kSecValueData as String] as? Data
+    return errSecSuccess
+  }
+  func update(_ query: [String: Any], attributes: [String: Any]) -> OSStatus {
+    updates += 1
+    lastQuery = query
+    lastChanges = attributes
+    guard updateStatus == errSecSuccess else { return updateStatus }
+    key = attributes[kSecValueData as String] as? Data
+    return errSecSuccess
+  }
+  func copyMatching(_ query: [String: Any], result: UnsafeMutablePointer<CFTypeRef?>) -> OSStatus {
+    if let context = query[kSecUseAuthenticationContext as String] as? LAContext {
+      contexts.append(context)
+      reuseDurations.append(context.touchIDAuthenticationAllowableReuseDuration)
+    }
+    result.pointee = key as CFTypeRef?
+    return copyStatus
+  }
+}

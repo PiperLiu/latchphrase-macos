@@ -85,7 +85,8 @@ struct PromptInspector: View {
       Divider()
       VStack(alignment: .leading, spacing: 10) {
         Button {
-          SecureClipboard.copy(result); copied = true;
+          copied = SecureClipboard.copy(result);
+          guard copied else { model.error = L("The clipboard could not be updated."); return };
           model.notice = L("Copied. Clipboard clears after 60 seconds if unchanged.")
         } label: {
           Label(copied ? L("Copied") : L("Copy prompt"), systemImage: "doc.on.doc").frame(maxWidth: .infinity)
@@ -148,7 +149,9 @@ struct ChatExplanation: View {
       if let generated, separateKey {
         HStack {
           Text(L("Share this key through a separate trusted channel.")).font(.caption); Spacer();
-          Button(L("Copy key")) { SecureClipboard.copy(generated.secret) }
+          Button(L("Copy key")) {
+            if !SecureClipboard.copy(generated.secret) { failure = L("The clipboard could not be updated.") }
+          }
         }
       }
       if let failure { Text(failure).foregroundStyle(.red) }
@@ -158,13 +161,18 @@ struct ChatExplanation: View {
         Spacer()
         Button(L("Close")) { dismiss() }.keyboardShortcut(.cancelAction)
         Button(L("Generate & copy")) {
+          failure = nil
           do {
             let value = try ChatEnvelope.seal(source, mode: separateKey ? .separateKey : .includedKey);
-            generated = value; SecureClipboard.copy(value.message); copied = true
+            generated = value; copied = SecureClipboard.copy(value.message)
+            if !copied { failure = L("The clipboard could not be updated.") }
           } catch { failure = error.localizedDescription }
         }.buttonStyle(.borderedProminent)
       }
     }.padding(28).frame(width: 640)
+      .onDisappear {
+        generated = nil; failure = nil; copied = false
+      }
   }
   func diagramStep(_ icon: String, _ title: String, _ subtitle: String) -> some View {
     VStack(spacing: 10) {

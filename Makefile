@@ -31,6 +31,7 @@ app:
 probe:
 	"$(APP_PATH)/Contents/MacOS/Latchphrase" --sandbox-probe
 	"$(APP_PATH)/Contents/MacOS/Latchphrase" --broker-probe
+	"$(APP_PATH)/Contents/MacOS/Latchphrase" --storage-probe
 
 run: app
 	open dist/Latchphrase.app

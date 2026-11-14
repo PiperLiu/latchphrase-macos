@@ -27,7 +27,9 @@ let package = Package(
     .testTarget(name: "LatchphraseTests", dependencies: ["Latchphrase"]),
     .testTarget(name: "VaultCoreTests", dependencies: ["VaultCore"]),
     .testTarget(name: "ContentToolsTests", dependencies: ["ContentTools"]),
-    .testTarget(name: "NetworkPolicyTests", dependencies: ["NetworkPolicy", "VaultCore"]),
+    .testTarget(
+      name: "NetworkPolicyTests",
+      dependencies: ["NetworkPolicy", "NetworkBridge", "NetworkBroker", "VaultCore"]),
   ],
   swiftLanguageModes: [.v6]
 )

@@ -7,6 +7,7 @@
   <key>CFBundlePackageType</key><string>XPC!</string>
   <key>CFBundleVersion</key><string>1</string>
   <key>LSMinimumSystemVersion</key><string>26.0</string>
-  <key>LatchphraseClientRequirement</key><string>identifier "dev.piperliu.latchphrase"</string>
+  <key>LatchphraseClientRequirement</key><string>never</string>
+  <key>LatchphraseNetworkUploadsEnabled</key><false/>
   <key>XPCService</key><dict><key>ServiceType</key><string>Application</string><key>RunLoopType</key><string>NSRunLoop</string></dict>
 </dict></plist>

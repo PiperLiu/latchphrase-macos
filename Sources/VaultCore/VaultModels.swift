@@ -33,17 +33,19 @@ public enum VaultLimits {
   public static let maximumProjectBytes = 128 * 1024 * 1024
   public static let maximumEnvelopeBytes = 192 * 1024 * 1024
   public static let maximumFiles = 10_000
+  public static let maximumPathDepth = 64
 
   public static func validate(path: String) throws {
     let parts = path.split(separator: "/", omittingEmptySubsequences: false)
-    guard !path.isEmpty, path.utf8.count <= 4096,
+    guard !path.isEmpty, path.utf8.count <= 4096, parts.count <= maximumPathDepth,
       !path.contains("\\"), !path.unicodeScalars.contains(where: { $0.value < 32 || $0.value == 127 }),
       parts.allSatisfy({ !$0.isEmpty && $0 != "." && $0 != ".." && $0.utf8.count <= 255 })
     else { throw VaultError.invalidPath }
   }
 
   static func canonicalPath(_ path: String) -> String {
-    path.precomposedStringWithCanonicalMapping.lowercased()
+    path.folding(options: .caseInsensitive, locale: Locale(identifier: "en_US_POSIX"))
+      .precomposedStringWithCanonicalMapping
   }
 
   public static func validate(files: [VaultFile]) throws {
@@ -63,8 +65,10 @@ public enum VaultLimits {
     // A path may never be both a regular file and an implied directory.
     for path in paths {
       let components = path.split(separator: "/")
-      for index in 1..<components.count {
-        guard !paths.contains(components.prefix(index).joined(separator: "/")) else {
+      var prefix = ""
+      for component in components.dropLast() {
+        prefix += prefix.isEmpty ? String(component) : "/" + component
+        guard !paths.contains(prefix) else {
           throw VaultError.duplicatePath
         }
       }
@@ -126,6 +130,7 @@ public struct VaultSession: Sendable {
     for index in files.indices { files[index].data.resetBytes(in: 0..<files[index].data.count) }
     files.removeAll()
     key.resetBytes(in: 0..<key.count)
+    key.removeAll(keepingCapacity: false)
     name = ""
     allowedHosts.removeAll()
   }

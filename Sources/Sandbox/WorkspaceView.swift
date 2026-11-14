@@ -6,10 +6,7 @@ import VaultCore
 struct WorkspaceView: View {
   @ObservedObject var model: WorkspaceModel
   @AppStorage("appLanguage") private var language = "system"
-  @State private var sheet: WorkspaceSheet?
-  @State private var importURLs: [URL] = []
-  @State private var unlockID: UUID?
-  @State private var packageURL: URL?
+  @State private var sheet: SheetRequest?
   @State private var search = ""
   @State private var preview = false
   @State private var showNetwork = false
@@ -18,25 +15,33 @@ struct WorkspaceView: View {
     case create, unlock, importPackage, exportPackage, newFile; var id: String { rawValue }
   }
 
+  struct SheetRequest: Identifiable {
+    let id = UUID()
+    let mode: WorkspaceSheet
+    var urls: [URL] = []
+    var projectID: UUID?
+    var packageURL: URL?
+  }
+
   var body: some View {
     VStack(spacing: 0) {
-      if model.session != nil { workbench } else { library }
-      statusBar
+      if model.shielded && model.session != nil {
+        VStack(spacing: 14) {
+          Image(systemName: "lock.shield").font(.system(size: 42, weight: .light))
+          Text(L("Workspace hidden")).font(.title2)
+          Text(L("Return to Latchphrase to continue.")).foregroundStyle(.secondary)
+        }.frame(maxWidth: .infinity, maxHeight: .infinity)
+      } else if model.session != nil {
+        workbench
+      } else {
+        library
+      }
+      if !model.shielded { statusBar }
     }
     .frame(minWidth: 900, minHeight: 580)
     .background(Color(nsColor: .windowBackgroundColor))
     .toolbar { toolbar }
     .overlay {
-      if model.shielded, model.session != nil {
-        ZStack {
-          Color(nsColor: .windowBackgroundColor)
-          VStack(spacing: 14) {
-            Image(systemName: "lock.shield").font(.system(size: 42, weight: .light))
-            Text(L("Workspace hidden")).font(.title2)
-            Text(L("Return to Latchphrase to continue.")).foregroundStyle(.secondary)
-          }
-        }
-      }
       if model.busy {
         ZStack {
           Color.black.opacity(0.12);
@@ -51,7 +56,9 @@ struct WorkspaceView: View {
     }
     .onDrop(of: [UTType.fileURL.identifier], isTargeted: $dropTarget, perform: drop)
     .sheet(item: $sheet) { value in
-      ProjectSheet(mode: value, model: model, urls: importURLs, projectID: unlockID, packageURL: packageURL)
+      ProjectSheet(
+        mode: value.mode, model: model, urls: value.urls, projectID: value.projectID,
+        packageURL: value.packageURL)
     }
     .alert(
       L("Unable to complete action"),
@@ -62,7 +69,12 @@ struct WorkspaceView: View {
       Text(model.error ?? "")
     }
     .onOpenURL { route([$0]) }
-    .onChange(of: model.shielded) { _, hidden in if hidden { sheet = nil; showNetwork = false } }
+    .onChange(of: model.shielded) { _, hidden in
+      if hidden { sheet = nil; showNetwork = false; search = "" }
+    }
+    .onChange(of: model.session?.id) { _, _ in
+      search = ""
+    }
     .id(language)
   }
 
@@ -88,14 +100,14 @@ struct WorkspaceView: View {
       } label: {
         Label(L("Import"), systemImage: "square.and.arrow.down")
       }.help(L("Import files, folders or ZIP archives"))
-      if model.session != nil {
+      if model.workspaceVisible {
         Button {
-          sheet = .newFile
+          sheet = SheetRequest(mode: .newFile)
         } label: {
           Label(L("New file"), systemImage: "doc.badge.plus")
         }
         Button {
-          sheet = .exportPackage
+          sheet = SheetRequest(mode: .exportPackage)
         } label: {
           Label(L("Export project"), systemImage: "square.and.arrow.up")
         }
@@ -109,9 +121,9 @@ struct WorkspaceView: View {
         } label: {
           Label(L("Prompt composer"), systemImage: "sidebar.right")
         }
-      } else {
+      } else if model.session == nil {
         Button {
-          importURLs = []; sheet = .create
+          sheet = SheetRequest(mode: .create)
         } label: {
           Label(L("New project"), systemImage: "plus")
         }
@@ -145,7 +157,7 @@ struct WorkspaceView: View {
             Label(L("Import files or folder…"), systemImage: "folder.badge.plus")
           }.buttonStyle(.borderedProminent).controlSize(.large)
           Button {
-            importURLs = []; sheet = .create
+            sheet = SheetRequest(mode: .create)
           } label: {
             Text(L("New empty project"))
           }.controlSize(.large)
@@ -166,7 +178,7 @@ struct WorkspaceView: View {
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 230), spacing: 14)], spacing: 14) {
               ForEach(model.projects, id: \.id) { project in
                 Button {
-                  unlockID = project.id; sheet = .unlock
+                  sheet = SheetRequest(mode: .unlock, projectID: project.id)
                 } label: {
                   VStack(alignment: .leading, spacing: 18) {
                     HStack {
@@ -210,7 +222,7 @@ struct WorkspaceView: View {
         Divider()
         HStack {
           Button {
-            sheet = .newFile
+            sheet = SheetRequest(mode: .newFile)
           } label: {
             Image(systemName: "doc.badge.plus")
           }.help(L("New file"))
@@ -346,17 +358,20 @@ struct WorkspaceView: View {
     if panel.runModal() == .OK { route(panel.urls) }
   }
   func route(_ urls: [URL]) {
-    guard !model.busy else { return }
+    guard !model.busy, !model.pendingSecurityLock else { return }
     if let url = urls.first, url.pathExtension == "latchpkg" {
-      guard model.lock() else { return }; packageURL = url; sheet = .importPackage
+      guard model.lock() else { return }; sheet = SheetRequest(mode: .importPackage, packageURL: url)
     } else if model.session != nil {
       model.addFiles(urls)
     } else {
-      importURLs = urls; sheet = .create
+      sheet = SheetRequest(mode: .create, urls: urls)
     }
   }
   func drop(_ providers: [NSItemProvider]) -> Bool {
-    guard !model.busy else { return false }
+    guard !model.busy, !model.pendingSecurityLock, providers.count <= VaultLimits.maximumFiles else {
+      return false
+    }
+    let generation = model.securityGeneration; let projectID = model.session?.id
     Task { @MainActor in
       var urls: [URL] = []
       for provider in providers {
@@ -365,7 +380,7 @@ struct WorkspaceView: View {
         }
         if let url { urls.append(url) }
       }
-      if !urls.isEmpty { route(urls) }
+      if !urls.isEmpty, generation == model.securityGeneration, projectID == model.session?.id { route(urls) }
     }
     return true
   }

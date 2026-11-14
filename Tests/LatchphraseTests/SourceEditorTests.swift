@@ -69,5 +69,7 @@ final class SourceEditorTests: XCTestCase {
     XCTAssertNil(scroll.documentView)
     XCTAssertFalse(undo.canUndo)
     XCTAssertFalse(undo.canRedo)
+    XCTAssertTrue(coordinator.parent.text.isEmpty)
+    XCTAssertTrue(coordinator.parent.path.isEmpty)
   }
 }

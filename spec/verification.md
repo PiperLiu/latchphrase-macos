@@ -1,3 +1,53 @@
+# Security follow-up verification
+
+Date: 2026-11-15. Baseline: `eb59757`. The requested delivery checkout passed `make validate` and `make probe` after the internal security audit. The initial-release results below remain historical evidence; the following results supersede their networking/signing claims for the updated build.
+
+## Final automated results
+
+**92 tests passed; zero failures (58 added since the 34-test initial release).**
+
+| Suite | Count | Added security coverage |
+| --- | ---: | --- |
+| VaultCore | 30 | Keychain replacement/cancellation, cleared-session invalidation, authenticated path depth, strict schema, ancestor substitution, no-follow reads, hard-link preservation, permissions and external export staging |
+| ContentTools | 29 | Whole-path links, ZIP descriptors/extras/collisions, aggregate entry/path budgets, resource limits, mutation corpus, prompt/tree expansion and chat decode limits |
+| Workspace/native UI | 17 | Busy/manual locks, save failure shielding, stale export authorization, snapshot admission, empty-project reset, native teardown, local-only clipboard ownership/expiry, bounded first-frame decoding |
+| Network policy/lifetime | 16 | Exact canonical schema, covert/duplicate fields, integer confusion, manifest cap, real export interoperability, callback races, connection cancellation and actual ephemeral URLSession cancellation via synthetic URLProtocol |
+
+Strict formatting, specification/security-surface checks, all 174 English/Simplified Chinese source keys, release warnings-as-errors, code signatures and Hardened Runtime checks passed. Both final executables have App Sandbox enabled and **neither has a network entitlement** in this local ad-hoc build. Native tests ran with host pasteboard access; no failure was skipped. The final app is built at `dist/Latchphrase.app`.
+
+The agent recorded failing-before regression assertions for coordinator retention/busy locks, selected-root and ZIP/parser/prompt weaknesses, excessive authenticated paths, covert broker fields and extra image representations. A synthetic same-identifier ad-hoc caller reached the old extracted helper, then was rejected by the hardened helper; this was a cloned-service test, not a claim of access to another application's private XPC namespace.
+
+## Final packaged probes
+
+Executed on the application built in the delivery checkout:
+
+```text
+SANDBOX_NETWORK_DENIED
+BROKER_DISABLED_WITHOUT_TRUSTED_SIGNING
+SANDBOX_ENCRYPTED_STORAGE_ROUNDTRIP_PASSED
+```
+
+The storage probe creates only synthetic encrypted files in a unique container scratch subtree, edits/saves/reopens a project, exports with an independent password, writes/reads/imports that package, checks plaintext/name/password sentinels, and cleans its own subtree. It verifies actual App Sandbox filesystem compatibility. Probes send no remote traffic.
+
+## Native UI and residue checks
+
+The updated packaged app was actually operated through its native UI:
+
+- Observed the local-build explanation that Developer ID is required for uploads.
+- Selected a synthetic file through NSOpenPanel. Found and fixed a first-sheet stale-parameter bug; repeated import showed the selected filename and the expected 53-byte text.
+- Locked, quit/reopened and password-unlocked the imported project successfully.
+- Found a real NSSavePanel sandbox denial for a sibling temporary file, then changed export staging to the system-provided replacement directory. The sandbox entitlement was not widened.
+- Exported a new package through NSSavePanel, edited the project, replaced that same output through NSSavePanel, and imported it with its separate export password. Observed the latest 82-byte content after import.
+- Locked all projects after testing. Moved only the three identified synthetic vaults out of the user-facing library.
+
+A byte scan of those three synthetic vaults and the exported package found none of the known plaintext, original filename, project title or password markers; all four files were mode 0600. The imported original remained byte-for-byte unchanged. After fixture removal, the app's Data subtree contained one regular file (1,363 bytes), also without those markers. Container symlinks were not followed. macOS-protected container-manager metadata was inaccessible and excluded; the check does not claim to inspect OS-managed swap, snapshots or privileged caches.
+
+## Remaining checks
+
+Real Touch ID/Mac-password Keychain enrollment, production Developer ID peer authentication, live S3 acceptance, notarization and App Store packaging remain unverified here. Ad-hoc builds deliberately disable uploads. Keychain failure tests use a per-call test double, and network tests use synthetic local transport interception. This audit is an internal engineering review, not independent security certification. See [audit findings](security-audit-2026-11-15.md) and [security limits](security.md).
+
+---
+
 # Initial release verification
 
 Date: 2026-11-15. Platform: Apple Silicon macOS, Xcode 27.1, Swift 6.4. Version: 0.1.0. These are executed results, not planned tests. The final delivery checkout passed `make validate` and `make probe`.

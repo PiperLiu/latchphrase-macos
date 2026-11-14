@@ -1,3 +1,4 @@
+import CoreFoundation
 import Foundation
 
 public enum NetworkPolicyError: Error, LocalizedError, Equatable, Sendable {
@@ -7,6 +8,7 @@ public enum NetworkPolicyError: Error, LocalizedError, Equatable, Sendable {
   case invalidPackage
   case uploadFailed(Int)
   case brokerUnavailable
+  case uploadUnavailable
 
   public var errorDescription: String? {
     switch self {
@@ -18,6 +20,8 @@ public enum NetworkPolicyError: Error, LocalizedError, Equatable, Sendable {
     case .uploadFailed(let status) where status == 0:
       "The upload did not complete. Check the URL and connection."
     case .uploadFailed(let status): "The destination rejected the upload (HTTP \(status))."
+    case .uploadUnavailable:
+      "Network uploads require a trusted Developer ID build. This local build remains offline."
     case .brokerUnavailable:
       "The network service is unavailable. Open the packaged Latchphrase app and try again."
     }
@@ -43,7 +47,7 @@ public enum NetworkPolicy {
       }), let last = labels.last,
       last.utf8.allSatisfy({ (97...122).contains($0) }), last.count >= 2,
       !["localhost", "local", "internal", "lan", "home", "test", "invalid"].contains(String(last)),
-      host != "localhost.localdomain"
+      !host.hasSuffix(".localdomain"), host != "home.arpa", !host.hasSuffix(".home.arpa")
     else { throw NetworkPolicyError.invalidHost }
     return host
   }
@@ -56,8 +60,9 @@ public enum NetworkPolicy {
       url.absoluteString.utf8.count <= 16_384
     else { throw NetworkPolicyError.insecureURL }
     let host = try canonicalHost(rawHost)
+    guard allowedHosts.count <= 64 else { throw NetworkPolicyError.blockedHost }
     let canonical = try Set(allowedHosts.map(canonicalHost))
-    guard canonical.count <= 64, canonical.contains(host) else { throw NetworkPolicyError.blockedHost }
+    guard canonical.contains(host) else { throw NetworkPolicyError.blockedHost }
     return host
   }
 }
@@ -74,24 +79,58 @@ public struct UploadReceipt: Sendable, Equatable {
 }
 
 extension NetworkPolicy {
-  /// Checks the encrypted container's wire shape only; the broker intentionally has no decryption key.
+  /// Validate the exact wire format. This cannot authenticate ciphertext without a vault key.
   public static func validatePackage(_ data: Data) throws {
+    _ = try validatedPackage(data)
+  }
+
+  /// Reject ignored fields and noncanonical JSON, including duplicate-key payload smuggling.
+  /// Only these returned bytes may be handed to the network transport.
+  public static func validatedPackage(_ data: Data) throws -> Data {
+    let topKeys: Set<String> = [
+      "magic", "version", "projectID", "revision", "kdf", "salt", "wrappedKey", "manifest", "objects",
+    ]
+    let kdfKeys: Set<String> = ["algorithm", "version", "memoryKiB", "iterations", "parallelism"]
     guard data.count >= 100, data.count <= maxPackageBytes,
       let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-      json["magic"] as? String == "LATCHPHRASE-PACKAGE", json["version"] as? Int == 1,
-      let id = json["projectID"] as? String, UUID(uuidString: id) != nil,
-      let revision = json["revision"] as? String, UUID(uuidString: revision) != nil,
-      let salt = json["salt"] as? String, Data(base64Encoded: salt)?.count == 16,
-      let wrapped = json["wrappedKey"] as? String, Data(base64Encoded: wrapped)?.count == 60,
-      let manifest = json["manifest"] as? String,
-      let manifestBytes = Data(base64Encoded: manifest), manifestBytes.count >= 28,
-      let kdf = json["kdf"] as? [String: Any], kdf["algorithm"] as? String == "argon2id",
-      kdf["version"] as? Int == 19, kdf["memoryKiB"] as? Int == 65536,
-      kdf["iterations"] as? Int == 3, kdf["parallelism"] as? Int == 1,
-      let objects = json["objects"] as? [String: String], objects.count <= 10_000,
-      objects.allSatisfy({ id, value in
-        UUID(uuidString: id) != nil && (Data(base64Encoded: value)?.count ?? 0) >= 28
-      })
+      Set(json.keys) == topKeys,
+      json["magic"] as? String == "LATCHPHRASE-PACKAGE", integer(json["version"], equals: 1),
+      let id = json["projectID"] as? String, UUID(uuidString: id)?.uuidString == id,
+      let revision = json["revision"] as? String, UUID(uuidString: revision)?.uuidString == revision,
+      let salt = canonicalBase64(json["salt"]), salt.count == 16,
+      let wrapped = canonicalBase64(json["wrappedKey"]), wrapped.count == 60,
+      let manifest = canonicalBase64(json["manifest"]), (28...(8 * 1024 * 1024)).contains(manifest.count),
+      let kdf = json["kdf"] as? [String: Any], Set(kdf.keys) == kdfKeys,
+      kdf["algorithm"] as? String == "argon2id", integer(kdf["version"], equals: 19),
+      integer(kdf["memoryKiB"], equals: 65536), integer(kdf["iterations"], equals: 3),
+      integer(kdf["parallelism"], equals: 1),
+      let objects = json["objects"] as? [String: String], objects.count <= 10_000
     else { throw NetworkPolicyError.invalidPackage }
+    var totalBytes = 0
+    for (id, encoded) in objects {
+      guard UUID(uuidString: id)?.uuidString == id,
+        let ciphertext = canonicalBase64(encoded), (28...(32 * 1024 * 1024 + 28)).contains(ciphertext.count)
+      else { throw NetworkPolicyError.invalidPackage }
+      totalBytes += ciphertext.count - 28
+      guard totalBytes <= 128 * 1024 * 1024 else { throw NetworkPolicyError.invalidPackage }
+    }
+    let canonical = try JSONSerialization.data(
+      withJSONObject: json, options: [.sortedKeys, .withoutEscapingSlashes])
+    guard canonical == data else { throw NetworkPolicyError.invalidPackage }
+    return canonical
+  }
+
+  private static func integer(_ value: Any?, equals expected: Int) -> Bool {
+    guard let number = value as? NSNumber, CFGetTypeID(number) == CFNumberGetTypeID(),
+      !["f", "d"].contains(String(cString: number.objCType))
+    else { return false }
+    return number.int64Value == Int64(expected)
+  }
+
+  private static func canonicalBase64(_ value: Any?) -> Data? {
+    guard let string = value as? String, let data = Data(base64Encoded: string),
+      data.base64EncodedString() == string
+    else { return nil }
+    return data
   }
 }

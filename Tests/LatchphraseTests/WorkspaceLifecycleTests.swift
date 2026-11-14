@@ -90,7 +90,10 @@ final class WorkspaceLifecycleTests: XCTestCase {
     try FileManager.default.createSymbolicLink(at: url, withDestinationURL: backup)
     model.edited("Edits must survive storage failure")
     model.saveTask?.cancel()
+    model.shielded = false
     XCTAssertFalse(model.lock())
+    XCTAssertTrue(model.shielded)
+    XCTAssertTrue(model.pendingSecurityLock)
     XCTAssertNotNil(model.session)
     XCTAssertTrue(model.dirty)
     XCTAssertEqual(model.text, "Edits must survive storage failure")
@@ -109,4 +112,78 @@ final class WorkspaceLifecycleTests: XCTestCase {
       try model.store.unlock(id: id, password: password).files.first?.data,
       Data("Edits must survive storage failure".utf8))
   }
+  @MainActor
+  func testManualLockDuringWorkImmediatelyShieldsAndQueuesLock() async throws {
+    let (model, root) = try makeModel()
+    defer { try? FileManager.default.removeItem(at: root) }
+    model.shielded = false
+    model.busy = true
+    XCTAssertFalse(model.lock())
+    XCTAssertTrue(model.shielded)
+    XCTAssertTrue(model.pendingSecurityLock)
+    model.busy = false
+    XCTAssertNil(model.session)
+  }
+
+  @MainActor
+  func testSaveDialogAuthorizationIsRevokedByLockEvenAfterReunlock() async throws {
+    let (model, root) = try makeModel()
+    defer { try? FileManager.default.removeItem(at: root) }
+    let id = try XCTUnwrap(model.session?.id)
+    let generation = model.securityGeneration
+    XCTAssertTrue(model.lock())
+    model.install(try model.store.unlock(id: id, password: password))
+    XCTAssertNil(model.beginExport(expectedProjectID: id, generation: generation))
+    let fresh = model.securityGeneration
+    XCTAssertNotNil(model.beginExport(expectedProjectID: id, generation: fresh))
+    model.requestSecurityLock()
+    XCTAssertFalse(model.mayFinishExport(projectID: id, generation: fresh))
+    model.busy = false
+    XCTAssertNil(model.session)
+  }
+
+  @MainActor
+  func testConcurrentUnlockOrImportCannotReplaceBusySession() async throws {
+    let (model, root) = try makeModel()
+    defer { try? FileManager.default.removeItem(at: root) }
+    let id = model.session?.id
+    model.busy = true
+    model.unlock(UUID(), password: "ignored")
+    model.create(name: "Rejected concurrent project", password: password, urls: [], remember: false)
+    model.newFile(path: "must-not-exist.txt")
+    XCTAssertEqual(model.session?.id, id)
+    XCTAssertEqual(try model.store.list().count, 1)
+    XCTAssertEqual(model.files.count, 1)
+    XCTAssertNil(model.error)
+    model.busy = false
+    XCTAssertTrue(model.lock())
+  }
+
+  @MainActor
+  func testSnapshotAdmissionRejectsAggregatePlaintextBudget() async throws {
+    let (model, root) = try makeModel()
+    defer { try? FileManager.default.removeItem(at: root) }
+    let snapshot = String(repeating: "x", count: 1024 * 1024)
+    model.promptSelections = (0..<128).map { _ in .init(path: "notes.md", content: snapshot) }
+    model.addSelection(wholeFile: true)
+    XCTAssertEqual(model.promptSelections.count, 128)
+    XCTAssertNotNil(model.error)
+    XCTAssertTrue(model.lock())
+  }
+
+  @MainActor
+  func testInstallingEmptyProjectDropsPreviousEditorAndPromptState() async throws {
+    let (model, root) = try makeModel()
+    defer { try? FileManager.default.removeItem(at: root) }
+    model.addSelection(wholeFile: true)
+    model.selectedRanges = [1...1]
+    let empty = try model.store.create(name: "Empty project", password: password)
+    model.install(empty)
+    XCTAssertTrue(model.text.isEmpty)
+    XCTAssertTrue(model.selectedRanges.isEmpty)
+    XCTAssertTrue(model.promptSelections.isEmpty)
+    XCTAssertNil(model.selectedID)
+    XCTAssertTrue(model.lock())
+  }
+
 }

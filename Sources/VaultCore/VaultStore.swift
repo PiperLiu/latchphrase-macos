@@ -38,52 +38,58 @@ public struct VaultStore: Sendable {
 
   public init(rootURL: URL) { self.rootURL = rootURL }
 
-  /// Reads only a bounded regular file; symlinks and special files never become package input.
+  /// Reads only a bounded regular file; no path component may redirect through a symlink.
   public static func readPackage(at url: URL) throws -> Data {
-    guard url.isFileURL else { throw VaultError.invalidPath }
     let scoped = url.startAccessingSecurityScopedResource()
     defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-    let descriptor = open(url.path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
+    let descriptor = open(try VaultFileIO.path(url), O_RDONLY | O_NOFOLLOW_ANY | O_NONBLOCK | O_CLOEXEC)
     guard descriptor >= 0 else { throw VaultError.invalidPath }
     defer { close(descriptor) }
-    var metadata = stat()
-    guard fstat(descriptor, &metadata) == 0, metadata.st_mode & S_IFMT == S_IFREG else {
-      throw VaultError.invalidPath
+    return try VaultFileIO.read(descriptor: descriptor)
+  }
+
+  /// Checks the v1 package wire shape, then writes using a private temporary file and anchored rename.
+  public static func writePackage(data: Data, to url: URL) throws {
+    _ = try decodeEnvelope(data, magic: "LATCHPHRASE-PACKAGE")
+    let scoped = url.startAccessingSecurityScopedResource()
+    defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+    let directory = try VaultFileIO.openDirectory(at: url.deletingLastPathComponent(), create: false)
+    defer { close(directory) }
+    // NSSavePanel grants the selected file, not arbitrary sibling temporary filenames.
+    let stagingURL = try FileManager.default.url(
+      for: .itemReplacementDirectory, in: .userDomainMask, appropriateFor: url, create: true)
+    let staging = try VaultFileIO.openDirectory(at: stagingURL, create: false, readable: true)
+    defer {
+      VaultFileIO.removeEmptyDirectory(at: stagingURL, matching: staging)
+      close(staging)
     }
-    guard metadata.st_size >= 0, metadata.st_size <= VaultLimits.maximumEnvelopeBytes else {
-      throw VaultError.limitExceeded
-    }
-    var data = Data()
-    data.reserveCapacity(Int(metadata.st_size))
-    var buffer = [UInt8](repeating: 0, count: 65_536)
-    while true {
-      let count = buffer.withUnsafeMutableBytes { Darwin.read(descriptor, $0.baseAddress, $0.count) }
-      if count == 0 { break }
-      if count < 0 {
-        if errno == EINTR { continue }
-        throw VaultError.invalidPath
-      }
-      guard data.count <= VaultLimits.maximumEnvelopeBytes - count else { throw VaultError.limitExceeded }
-      data.append(contentsOf: buffer.prefix(count))
-    }
-    return data
+    guard fchmod(staging, 0o700) == 0 else { throw VaultError.invalidStore }
+    try VaultFileIO.atomicWrite(
+      data, directory: directory, name: url.lastPathComponent, stagingDirectory: staging)
   }
 
   public func list() throws -> [VaultDescriptor] {
-    try prepareRoot()
-    return try FileManager.default.contentsOfDirectory(
-      at: rootURL,
-      includingPropertiesForKeys: [.contentModificationDateKey, .isRegularFileKey, .isSymbolicLinkKey]
-    ).compactMap { url in
-      guard url.pathExtension == "latchvault",
-        let id = UUID(uuidString: url.deletingPathExtension().lastPathComponent)
-      else { return nil }
-      let values = try url.resourceValues(forKeys: [
-        .contentModificationDateKey, .isRegularFileKey, .isSymbolicLinkKey,
-      ])
-      guard values.isRegularFile == true, values.isSymbolicLink != true else { return nil }
-      return VaultDescriptor(id: id, modified: values.contentModificationDate ?? .distantPast)
-    }.sorted { $0.modified > $1.modified }
+    let directory = try openRoot()
+    guard let stream = fdopendir(directory) else { close(directory); throw VaultError.invalidStore }
+    defer { closedir(stream) }
+    var projects: [VaultDescriptor] = []
+    while let entry = readdir(stream) {
+      let name = withUnsafePointer(to: &entry.pointee.d_name) { pointer in
+        pointer.withMemoryRebound(to: CChar.self, capacity: Int(MAXNAMLEN) + 1) { String(cString: $0) }
+      }
+      guard name.hasSuffix(".latchvault"), let id = UUID(uuidString: String(name.dropLast(11))) else {
+        continue
+      }
+      var metadata = stat()
+      guard fstatat(directory, name, &metadata, AT_SYMLINK_NOFOLLOW) == 0,
+        metadata.st_mode & S_IFMT == S_IFREG
+      else { continue }
+      let modified = Date(
+        timeIntervalSince1970: TimeInterval(metadata.st_mtimespec.tv_sec) + Double(
+          metadata.st_mtimespec.tv_nsec) / 1_000_000_000)
+      projects.append(VaultDescriptor(id: id, modified: modified))
+    }
+    return projects.sorted { $0.modified > $1.modified }
   }
 
   public func create(name: String, password: String, files: [VaultFile] = []) throws -> VaultSession {
@@ -114,19 +120,15 @@ public struct VaultStore: Sendable {
   }
 
   public func save(_ session: VaultSession) throws {
-    try prepareRoot()
+    let directory = try openRoot()
+    defer { close(directory) }
     let data = try encrypt(session, magic: "LATCHPHRASE-VAULT")
-    let url = projectURL(id: session.id)
-    if FileManager.default.fileExists(atPath: url.path) {
-      let values = try url.resourceValues(forKeys: [.isSymbolicLinkKey, .isRegularFileKey])
-      guard values.isSymbolicLink != true, values.isRegularFile == true else { throw VaultError.invalidStore }
-    }
-    try data.write(to: url, options: [.atomic, .completeFileProtection])
-    try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
+    try VaultFileIO.atomicWrite(data, directory: directory, name: session.id.uuidString + ".latchvault")
   }
 
   /// A fresh key and project identity keep an exported password independent of local device credentials.
   public func exportPackage(_ session: VaultSession, password: String) throws -> Data {
+    guard session.key.count == 32 else { throw VaultError.authenticationFailed }
     try validatePassword(password)
     let id = UUID()
     let key = try VaultCrypto.random(32)
@@ -142,7 +144,7 @@ public struct VaultStore: Sendable {
   public func importPackage(_ data: Data, password: String, localPassword: String? = nil) throws
     -> VaultSession
   {
-    let envelope = try decodeEnvelope(data, magic: "LATCHPHRASE-PACKAGE")
+    let envelope = try Self.decodeEnvelope(data, magic: "LATCHPHRASE-PACKAGE")
     let kek = try VaultCrypto.derive(password: password, salt: envelope.salt, parameters: envelope.kdf)
     let key = try VaultCrypto.open(
       envelope.wrappedKey, key: kek, aad: VaultCrypto.wrapAAD(id: envelope.projectID, salt: envelope.salt))
@@ -155,31 +157,26 @@ public struct VaultStore: Sendable {
     rootURL.appendingPathComponent(id.uuidString).appendingPathExtension("latchvault")
   }
 
-  private func prepareRoot() throws {
-    let manager = FileManager.default
-    if !manager.fileExists(atPath: rootURL.path) {
-      try manager.createDirectory(
-        at: rootURL, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
-    }
-    let values = try rootURL.resourceValues(forKeys: [.isSymbolicLinkKey, .isDirectoryKey])
-    guard values.isDirectory == true, values.isSymbolicLink != true else { throw VaultError.invalidStore }
-    try manager.setAttributes([.posixPermissions: 0o700], ofItemAtPath: rootURL.path)
+  private func openRoot() throws -> Int32 {
+    let directory = try VaultFileIO.openDirectory(at: rootURL, create: true, readable: true)
+    guard fchmod(directory, 0o700) == 0 else { close(directory); throw VaultError.invalidStore }
+    return directory
   }
 
   private func readEnvelope(id: UUID) throws -> VaultEnvelope {
-    try prepareRoot()
-    let url = projectURL(id: id)
-    let values = try url.resourceValues(forKeys: [.isSymbolicLinkKey, .isRegularFileKey, .fileSizeKey])
-    guard values.isSymbolicLink != true, values.isRegularFile == true else { throw VaultError.invalidStore }
-    guard let size = values.fileSize, size <= VaultLimits.maximumEnvelopeBytes else {
-      throw VaultError.limitExceeded
-    }
-    let envelope = try decodeEnvelope(Self.readPackage(at: url), magic: "LATCHPHRASE-VAULT")
+    let directory = try openRoot()
+    defer { close(directory) }
+    let descriptor = openat(
+      directory, id.uuidString + ".latchvault", O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
+    guard descriptor >= 0 else { throw VaultError.invalidStore }
+    defer { close(descriptor) }
+    let envelope = try Self.decodeEnvelope(
+      VaultFileIO.read(descriptor: descriptor), magic: "LATCHPHRASE-VAULT")
     guard envelope.projectID == id else { throw VaultError.authenticationFailed }
     return envelope
   }
 
-  private func decodeEnvelope(_ data: Data, magic: String) throws -> VaultEnvelope {
+  private static func decodeEnvelope(_ data: Data, magic: String) throws -> VaultEnvelope {
     guard data.count <= VaultLimits.maximumEnvelopeBytes else { throw VaultError.limitExceeded }
     let envelope: VaultEnvelope
     do { envelope = try JSONDecoder().decode(VaultEnvelope.self, from: data) } catch {
@@ -270,5 +267,25 @@ public struct VaultStore: Sendable {
     guard !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, name.utf8.count <= 512 else {
       throw VaultError.invalidPath
     }
+  }
+}
+
+extension VaultEnvelope {
+  private enum CodingKeys: String, CodingKey, CaseIterable {
+    case magic, version, projectID, revision, kdf, salt, wrappedKey, manifest, objects
+  }
+
+  init(from decoder: Decoder) throws {
+    try VaultSchema.requireKeys(CodingKeys.allCases.map(\.rawValue), decoder: decoder)
+    let values = try decoder.container(keyedBy: CodingKeys.self)
+    magic = try values.decode(String.self, forKey: .magic)
+    version = try values.decode(Int.self, forKey: .version)
+    projectID = try values.decode(UUID.self, forKey: .projectID)
+    revision = try values.decode(UUID.self, forKey: .revision)
+    kdf = try values.decode(VaultKDF.self, forKey: .kdf)
+    salt = try values.decode(Data.self, forKey: .salt)
+    wrappedKey = try values.decode(Data.self, forKey: .wrappedKey)
+    manifest = try values.decode(Data.self, forKey: .manifest)
+    objects = try values.decode([String: Data].self, forKey: .objects)
   }
 }

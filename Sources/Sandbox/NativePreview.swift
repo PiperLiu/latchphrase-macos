@@ -64,14 +64,29 @@ struct ImagePreview: View {
   let data: Data
   @State private var zoom = 1.0
   var boundedImage: NSImage? {
-    guard let source = CGImageSourceCreateWithData(data as CFData, nil),
+    guard
+      let source = CGImageSourceCreateWithData(
+        data as CFData, [kCGImageSourceShouldCache: false] as CFDictionary),
       let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
       let width = properties[kCGImagePropertyPixelWidth] as? Int,
       let height = properties[kCGImagePropertyPixelHeight] as? Int,
       width > 0, height > 0, width <= 16384, height <= 16384,
       width * height <= 40_000_000
     else { return nil }
-    return NSImage(data: data)
+    // Decode only frame zero. NSImage(data:) otherwise retains every TIFF representation / GIF frame,
+    // including frames whose dimensions were never checked above.
+    let options: [CFString: Any] = [
+      kCGImageSourceCreateThumbnailFromImageAlways: true,
+      kCGImageSourceCreateThumbnailWithTransform: true,
+      kCGImageSourceThumbnailMaxPixelSize: 4096,
+      kCGImageSourceShouldCacheImmediately: true,
+    ]
+    guard let raster = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary),
+      raster.width <= 4096, raster.height <= 4096
+    else { return nil }
+    let image = NSImage(size: NSSize(width: raster.width, height: raster.height))
+    image.addRepresentation(NSBitmapImageRep(cgImage: raster))
+    return image
   }
   var body: some View {
     VStack(spacing: 0) {

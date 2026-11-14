@@ -168,3 +168,15 @@
 "Uploading snapshot…" = "正在上传快照…";
 
 "The upload did not complete. Check the URL and connection." = "上传未完成。请检查链接和网络连接。";
+
+"Cut" = "剪切";
+
+"Copy" = "复制";
+
+"Paste" = "粘贴";
+
+"Select all" = "全选";
+
+"The clipboard could not be updated." = "无法更新剪贴板。";
+
+"Network uploads require a trusted Developer ID build. This local build remains offline." = "网络上传需要受信任的 Developer ID 签名版本。此本机版本保持离线。";

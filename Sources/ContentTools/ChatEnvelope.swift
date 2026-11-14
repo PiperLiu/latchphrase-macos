@@ -62,8 +62,11 @@ public enum ChatEnvelope {
   }
 
   public static func open(payload: String, secret: String) throws -> String {
-    guard payload.utf8.count <= ImportLimits.default.maximumFileBytes * 2,
-      let data = Data(base64Encoded: payload), let key = Data(base64Encoded: secret), key.count == 32
+    let maximumCombinedBytes = ImportLimits.default.maximumFileBytes + 28
+    let maximumBase64Bytes = ((maximumCombinedBytes + 2) / 3) * 4
+    guard secret.utf8.count == 44, payload.utf8.count <= maximumBase64Bytes,
+      let key = Data(base64Encoded: secret), key.count == 32,
+      let data = Data(base64Encoded: payload), data.count <= maximumCombinedBytes
     else { throw ContentError.invalidEnvelope }
     do {
       let sealed = try AES.GCM.SealedBox(combined: data)

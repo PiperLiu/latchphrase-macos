@@ -9,6 +9,11 @@ struct LatchphraseApp: App {
   @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
   @StateObject private var model = WorkspaceModel.shared
   init() {
+    if CommandLine.arguments.contains("--storage-probe") {
+      do { try StorageProbe.run(); print("SANDBOX_ENCRYPTED_STORAGE_ROUNDTRIP_PASSED"); exit(0) } catch {
+        print("SANDBOX_STORAGE_PROBE_FAILED"); exit(1)
+      }
+    }
     if CommandLine.arguments.contains("--sandbox-probe") {
       let descriptor = socket(AF_INET, SOCK_STREAM, 0)
       var address = sockaddr_in()
@@ -37,6 +42,13 @@ struct LatchphraseApp: App {
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) {
           _ in model.becameActive()
         }
+        .onReceive(
+          NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.screensDidSleepNotification)
+        ) { _ in model.requestSecurityLock() }
+        .onReceive(
+          DistributedNotificationCenter.default().publisher(
+            for: Notification.Name("com.apple.screenIsLocked"))
+        ) { _ in model.requestSecurityLock() }
         .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.willSleepNotification)) {
           _ in model.requestSecurityLock()
         }
@@ -55,7 +67,7 @@ struct LatchphraseApp: App {
       CommandGroup(after: .pasteboard) {
         Button(L("Add selection to prompt")) { model.addSelection() }.keyboardShortcut(
           "p", modifiers: [.command, .shift]
-        ).disabled(!model.textIsEditable)
+        ).disabled(!model.workspaceVisible || !model.textIsEditable)
       }
       CommandGroup(replacing: .newItem) {}
     }
@@ -82,6 +94,9 @@ struct LatchphraseApp: App {
             package: Data(repeating: 0, count: 100), to: URL(string: "https://example.com/upload")!,
             allowedHosts: ["example.com"])
           print("BROKER_PROBE_FAILED"); exit(1)
+        } catch NetworkPolicyError.uploadUnavailable {
+          if !BrokerClient.uploadsEnabled { print("BROKER_DISABLED_WITHOUT_TRUSTED_SIGNING"); exit(0) }
+          print("BROKER_PROBE_FAILED"); exit(1)
         } catch NetworkPolicyError.uploadFailed(0) { print("BROKER_REJECTED_INVALID_PACKAGE"); exit(0) } catch
         { print("BROKER_PROBE_FAILED \(error.localizedDescription)"); exit(1) }
       }
@@ -89,8 +104,7 @@ struct LatchphraseApp: App {
   }
   func windowShouldClose(_ sender: NSWindow) -> Bool { WorkspaceModel.shared.lock() }
   func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-    guard !WorkspaceModel.shared.busy, WorkspaceModel.shared.save() else { return .terminateCancel }
-    _ = WorkspaceModel.shared.lock(); return .terminateNow
+    WorkspaceModel.shared.lock() ? .terminateNow : .terminateCancel
   }
   func applicationSupportsSecureRestorableState(_ app: NSApplication) -> Bool { true }
   @objc func windowBecameKey(_ notification: Notification) {

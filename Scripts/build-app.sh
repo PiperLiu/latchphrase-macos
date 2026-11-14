@@ -29,9 +29,10 @@ done
 xattr -cr "$APP"
 # Ad-hoc signing is for this Mac. Release distribution requires Developer ID and notarization.
 codesign --force --sign "$SIGNING_IDENTITY" --options runtime --entitlements Config/NetworkBroker.entitlements "$BROKER"
-# Enforce the stable signing team for distribution; local ad-hoc builds have no certificate.
-python3 Scripts/configure-peer.py "$BROKER"
-codesign --force --sign "$SIGNING_IDENTITY" --options runtime --entitlements Config/NetworkBroker.entitlements "$BROKER"
+# Local builds retain a sandbox-only helper and reject every caller.
+# Only a verified Developer ID enables the network entitlement and authenticated caller requirement.
+python3 Scripts/configure-peer.py "$BROKER" "$APP" "$STAGING/NetworkBroker.entitlements"
+codesign --force --sign "$SIGNING_IDENTITY" --options runtime --entitlements "$STAGING/NetworkBroker.entitlements" "$BROKER"
 codesign --force --sign "$SIGNING_IDENTITY" --options runtime --entitlements Config/Sandbox.entitlements "$APP"
 python3 Scripts/check-bundle.py "$APP"
 DESTINATION="${APP_DESTINATION:-$PWD/dist/Latchphrase.app}"
