@@ -1,0 +1,16 @@
+# Specifications
+
+These documents describe the current implementation. Changes to behavior, formats, security boundaries, or validation must update the relevant specification in the same commit as code.
+
+| Read | Purpose | Implementation |
+| --- | --- | --- |
+| [features](features.md) | Eleven requested outcomes and their delivery status | All targets |
+| [security](security.md) | Assets, adversaries, guarantees and limitations | VaultCore, entitlements, UI lifecycle |
+| [storage](storage.md) | Versioned encrypted format and passwords | VaultCore |
+| [content](content.md) | Imports, prompts, chat envelope | ContentTools |
+| [network](network.md) | Offline main app and explicit upload broker | NetworkPolicy, NetworkBridge, NetworkBroker |
+| [design](design.md) | Native workbench intent and interaction rules | Sources/Sandbox |
+| [development](development.md) | Build, signing, checks and CI | Makefile, Scripts, Config |
+| [verification](verification.md) | Executed evidence and unverified scenarios | Tests and packaged application |
+
+Version: **0.1.0**. Application: **Latchphrase**. Repository: **latchphrase-macos**. Platform: **macOS 26 and later**. Source and docs: English. UI: English and Simplified Chinese.

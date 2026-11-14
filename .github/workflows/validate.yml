@@ -1,0 +1,17 @@
+name: Validate
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  macos:
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v4
+      - name: Toolchain
+        run: swift --version
+      - name: Format, contracts, tests, and signed bundle
+        run: make validate
+      - name: Runtime sandbox and XPC rejection
+        run: make probe

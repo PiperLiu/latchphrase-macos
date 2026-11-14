@@ -1,0 +1,16 @@
+.DS_Store
+.build*/
+build/
+.swiftpm/
+DerivedData/
+*.xcuserstate
+xcuserdata/
+*.latchpkg
+*.latchvault
+*.dSYM/
+coverage/
+work/
+*.log
+dist/
+__pycache__/
+*.pyc

@@ -1,0 +1,81 @@
+import Foundation
+import LocalAuthentication
+import Security
+
+public struct VaultKeychainError: Error, LocalizedError {
+  public let status: OSStatus
+  public var errorDescription: String? {
+    "Device unlock is unavailable (Keychain \(status)). Keep using your project password."
+  }
+}
+
+/// Device convenience credentials never enter portable packages and always require system user presence.
+public enum VaultKeychain {
+  private static let service = "dev.piperliu.latchphrase.project-key.v1"
+
+  private static func query(_ projectID: UUID) -> [String: Any] {
+    [
+      kSecClass as String: kSecClassGenericPassword,
+      kSecAttrService as String: service,
+      kSecAttrAccount as String: projectID.uuidString,
+      kSecUseDataProtectionKeychain as String: true,
+      kSecAttrSynchronizable as String: false,
+    ]
+  }
+
+  public static func save(key: Data, projectID: UUID) throws {
+    guard key.count == 32 else { throw VaultError.authenticationFailed }
+    var error: Unmanaged<CFError>?
+    guard
+      let control = SecAccessControlCreateWithFlags(
+        nil, kSecAttrAccessibleWhenUnlockedThisDeviceOnly, .userPresence, &error)
+    else {
+      if let error { throw error.takeRetainedValue() as Error }
+      throw VaultKeychainError(status: errSecParam)
+    }
+    // Remove an existing item only after validating the replacement access-control object.
+    try remove(projectID: projectID)
+    var attributes = query(projectID)
+    attributes[kSecAttrAccessControl as String] = control
+    attributes[kSecValueData as String] = key
+    attributes[kSecAttrLabel as String] = "Latchphrase project device unlock"
+    let status = SecItemAdd(attributes as CFDictionary, nil)
+    guard status == errSecSuccess else { throw VaultKeychainError(status: status) }
+  }
+
+  public static func load(projectID: UUID, reason: String) throws -> Data {
+    let context = LAContext()
+    context.localizedReason = reason
+    context.touchIDAuthenticationAllowableReuseDuration = 0
+    var attributes = query(projectID)
+    attributes[kSecReturnData as String] = true
+    attributes[kSecMatchLimit as String] = kSecMatchLimitOne
+    attributes[kSecUseAuthenticationContext as String] = context
+    var result: CFTypeRef?
+    let status = SecItemCopyMatching(attributes as CFDictionary, &result)
+    context.invalidate()
+    guard status == errSecSuccess, let key = result as? Data, key.count == 32 else {
+      throw VaultKeychainError(status: status)
+    }
+    return key
+  }
+
+  public static func remove(projectID: UUID) throws {
+    let status = SecItemDelete(query(projectID) as CFDictionary)
+    guard status == errSecSuccess || status == errSecItemNotFound else {
+      throw VaultKeychainError(status: status)
+    }
+  }
+
+  public static func isAvailable(projectID: UUID) -> Bool {
+    let context = LAContext()
+    context.interactionNotAllowed = true
+    var attributes = query(projectID)
+    attributes[kSecUseAuthenticationContext as String] = context
+    attributes[kSecReturnAttributes as String] = true
+    attributes[kSecMatchLimit as String] = kSecMatchLimitOne
+    let status = SecItemCopyMatching(attributes as CFDictionary, nil)
+    context.invalidate()
+    return status == errSecSuccess || status == errSecInteractionNotAllowed
+  }
+}

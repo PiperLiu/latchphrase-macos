@@ -1,0 +1,41 @@
+# Development and validation
+
+Status: implemented in 0.1.0. Build entry points are `Package.swift`, `Makefile`, `Scripts/`, and `Config/`. Production code, documentation, and identifiers are English; user-facing UI supports English and Simplified Chinese.
+
+## Toolchain
+
+Use macOS 26 or later with Xcode's Swift 6.2 or later toolchain. The initial build is verified with Swift 6.4 / Xcode 27.1 on Apple Silicon. `Package.swift` is the project definition; open it in Xcode to navigate code and run unit tests. The signed app is assembled by the repository script because `swift run` does not produce an App Sandbox application bundle.
+
+The package has small, explicit modules: `VaultCore` owns encryption and storage; `ContentTools` owns bounded import and prompt transforms; `NetworkPolicy` owns destination validation; `NetworkBridge` owns typed XPC calls; `NetworkBroker` owns outbound HTTPS; `Latchphrase` owns the native UI. The app executable's sources remain under `Sources/Sandbox` for the initial repository layout. Argon2's source and license are vendored, while zlib is supplied by macOS. Builds do not download Swift package dependencies.
+
+## Commands
+
+| Command | Purpose |
+| --- | --- |
+| `make format` | Apply the checked-in swift-format rules to first-party Swift files. |
+| `make lint` | Strict format validation, required specs, security surface, entitlements, localization syntax. |
+| `make test` | Run module tests for encryption, import, context selection, transforms, and network policy. |
+| `make check` | Fast required pre-submit gate: lint and tests. |
+| `make app` | Build release executables, embed XPC service/resources, sign, and verify `dist/Latchphrase.app`. |
+| `make validate` | Run the required gate and build the verified signed application. |
+| `make probe` | Exercise denied UI socket access and XPC rejection on the existing signed app, without remote traffic. |
+| `make run` | Build then open the signed application. |
+| `make hooks` | Install the repository's local fast pre-commit lint hook. |
+
+A stable per-checkout build cache lives under `/private/tmp/latchphrase-build-<uid>-<path-hash>`. `Scripts/swift.sh` selects it to avoid file-provider FinderInfo metadata invalidating XCTest signatures in managed Documents folders. Override it with `LATCHPHRASE_BUILD_DIR` if needed; `make clean` uses the same path. Signing stages in `/private/tmp` as well. The final destination is verified again after moving. If a cloud file provider injects FinderInfo into app bundles, use `APP_DESTINATION=/private/tmp/Latchphrase.app make app`, then `make probe APP_PATH=/private/tmp/Latchphrase.app`. The final repository under a normal local GitHub directory uses the default `dist/Latchphrase.app`. `--disable-sandbox` in SwiftPM commands disables SwiftPM's build-plugin sandbox only; it does not remove the produced application's signed App Sandbox entitlements. The application is sandboxed when launched from its assembled `.app`.
+
+The pre-commit hook intentionally runs only the fast lint/contract gate. Run `make check` before a commit, and `make validate` before a release. CI uses a macOS 26 runner and runs `make validate` followed by `make probe`. Runtime probes must run outside an enclosing tool sandbox so macOS can initialize the application sandbox. Tests use synthetic files and temporary directories; never add real private documents, credentials, export passwords, vault packages, or user-container data to fixtures.
+
+## Specification discipline
+
+A behavior change includes its affected specification and tests in the same commit. Read `spec/README.md` to find the owner document before editing. Record actual limits and failures; never describe a control as enforced solely because a UI label says so. The format and architecture contracts are checked mechanically; semantic spec/code agreement still requires review. Use conventional, descriptive commit subjects (for example, `fix(vault): reject duplicate import paths`). Keep commits narrowly reviewable and never hide failed checks.
+
+## Signing and release
+
+`SIGNING_IDENTITY` defaults to `-` for an ad-hoc local build. It signs the XPC service first, configures the peer requirement (matching Developer ID team when available), re-signs it, then signs the app, enables Hardened Runtime, and checks exact final entitlements. Ad-hoc service-side caller authentication is limited to the app identifier; the UI still requires the installed helper's designated signature. Set `SIGNING_IDENTITY` to an available Developer ID identity for distribution. Developer ID, notarization, stable Keychain identity, and hardware authentication are separate distribution requirements; a local ad-hoc build is not notarized or equivalent to a security-audited release. Do not claim a successful Touch ID test without exercising the system prompt on the target machine.
+
+Do not loosen App Sandbox, enable debugging entitlements, disable library validation, or add general network permission to the UI to work around a build problem. Update architecture/spec/tests before adding any capability. There is no updater or analytics endpoint.
+
+## Manual acceptance
+
+Open the signed app and exercise creation, drag/drop import, text edit and encrypted read-back after lock, password failure recovery, export/import with a distinct password, image/audio viewing, multi-range context copy, chat packet preparation, language switch, background privacy cover, and explicit locking. Inspect the container using synthetic secret markers to confirm application-owned persistent files contain no marker or original filename. A successful screenshot does not verify persistence or network restrictions. A successful unit suite does not constitute an independent cryptographic audit.

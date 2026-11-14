@@ -1,0 +1,4 @@
+* text=auto eol=lf
+*.icns binary
+# Preserve the pinned upstream dependency byte-for-byte, including its whitespace.
+Vendor/** -whitespace

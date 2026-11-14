@@ -1,0 +1,42 @@
+SHELL := /bin/bash
+APP_PATH ?= $(CURDIR)/dist/Latchphrase.app
+export CLANG_MODULE_CACHE_PATH := $(CURDIR)/.build/cache
+export SWIFTPM_MODULECACHE_OVERRIDE := $(CURDIR)/.build/cache
+.PHONY: help build app run format lint test check validate probe hooks clean
+
+help:
+	@echo 'Latchphrase: make format | lint | test | check | app | probe | run | hooks'
+
+build:
+	./Scripts/swift.sh build
+
+format:
+	xcrun swift-format format --in-place --recursive Package.swift Sources Tests
+
+lint:
+	xcrun swift-format lint --strict --recursive Package.swift Sources Tests
+	python3 Scripts/check-project.py
+	python3 Scripts/check-localization.py
+
+test:
+	./Scripts/swift.sh test
+
+check: lint test
+
+validate: check app
+
+app:
+	./Scripts/build-app.sh
+
+probe:
+	"$(APP_PATH)/Contents/MacOS/Latchphrase" --sandbox-probe
+	"$(APP_PATH)/Contents/MacOS/Latchphrase" --broker-probe
+
+run: app
+	open dist/Latchphrase.app
+
+hooks:
+	git config core.hooksPath .githooks
+
+clean:
+	swift package --scratch-path "$$(python3 Scripts/build-path.py)" clean

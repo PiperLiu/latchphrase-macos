@@ -1,0 +1,7 @@
+# Changelog
+
+## 0.1.0 — 2026-11-15
+
+First native Latchphrase release: authenticated encrypted projects, password and optional device unlock, independent portable exports, memory-only source/Markdown/image/audio viewing, bounded file/folder/ZIP imports, prompt range composition, illustrated chat obfuscation, and an offline editor with an isolated encrypted-upload broker. Includes English and Simplified Chinese UI, versioned specifications, security regression tests, formatting, CI, and signed app packaging.
+
+This is a local development release, not a notarized or App Store distribution. It has not undergone an independent cryptographic audit. See `spec/verification.md` for executed validation and remaining manual release checks.
