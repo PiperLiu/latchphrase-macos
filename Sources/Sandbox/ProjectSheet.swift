@@ -17,7 +17,8 @@ struct ProjectSheet: View {
   @State private var remember = false
   @State private var processing = false
   @State private var failure: String?
-  @FocusState private var focused: Bool
+  private enum Field: Hashable { case name, password }
+  @FocusState private var focused: Field?
   var title: String {
     switch mode {
     case .create: L("New encrypted project")
@@ -28,89 +29,152 @@ struct ProjectSheet: View {
     }
   }
   var body: some View {
-    VStack(alignment: .leading, spacing: 18) {
-      HStack(spacing: 12) {
-        Image(systemName: mode == .newFile ? "doc.badge.plus" : "lock.square.stack").font(
-          .system(size: 32, weight: .light)
-        ).foregroundStyle(.blue)
-        VStack(alignment: .leading, spacing: 4) {
-          Text(title).font(.title2.bold()); Text("Latchphrase").font(.caption).foregroundStyle(.secondary)
+    VStack(alignment: .leading, spacing: 0) {
+      VStack(alignment: .leading, spacing: 22) {
+        HStack(spacing: 12) {
+          Image(systemName: symbol).font(.system(size: 25, weight: .regular))
+            .foregroundStyle(.secondary).frame(width: 32)
+            .accessibilityHidden(true)
+          Text(title).font(.system(size: 17, weight: .semibold))
         }
-      }
-      if mode == .create {
-        TextField(L("Project name"), text: $name).focused($focused)
-        if !urls.isEmpty {
-          Text(urls.map(\.lastPathComponent).joined(separator: ", ")).font(.caption).lineLimit(3)
-            .foregroundStyle(.secondary)
+
+        VStack(alignment: .leading, spacing: 14) {
+          if mode == .create {
+            formRow(L("Project name")) {
+              TextField("", text: $name).focused($focused, equals: .name)
+                .accessibilityLabel(L("Project name"))
+            }
+            if !urls.isEmpty {
+              formRow(L("Import")) {
+                Text(urls.map(\.lastPathComponent).joined(separator: ", "))
+                  .font(.callout).foregroundStyle(.secondary).lineLimit(2)
+                  .frame(maxWidth: .infinity, alignment: .leading)
+              }
+            }
+          }
+          if mode == .newFile {
+            formRow(L("File path")) {
+              TextField("notes/ideas.md", text: $name).focused($focused, equals: .name)
+                .accessibilityLabel(L("File path"))
+            }
+            fieldHelp(L("Use / to create folders. Your new document is encrypted immediately."))
+          } else {
+            formRow(mode == .exportPackage ? L("Export password") : L("Password")) {
+              SecureField("", text: $password).focused($focused, equals: .password)
+                .accessibilityLabel(mode == .exportPackage ? L("Export password") : L("Password"))
+            }
+            if mode == .create || mode == .exportPackage {
+              formRow(L("Confirm password")) {
+                SecureField("", text: $confirmation).accessibilityLabel(L("Confirm password"))
+              }
+              fieldHelp(L("Use at least 12 characters. A long, unique passphrase works best."))
+            }
+            if mode == .importPackage {
+              formRow(L("New local password (optional)")) {
+                SecureField("", text: $localPassword)
+                  .accessibilityLabel(L("New local password (optional)"))
+              }
+              fieldHelp(L("Leave blank to use the package password for this local project."))
+            }
+          }
         }
-      }
-      if mode == .newFile {
-        TextField(L("Relative path, e.g. notes/ideas.md"), text: $name).focused($focused)
-        Text(L("Use / to create folders. Your new document is encrypted immediately.")).font(.caption)
-          .foregroundStyle(.secondary)
-      } else {
-        SecureField(mode == .exportPackage ? L("Export password") : L("Password"), text: $password).focused(
-          $focused)
-        if mode == .create || mode == .exportPackage {
-          SecureField(L("Confirm password"), text: $confirmation)
-        }
-        if mode == .create || mode == .exportPackage {
-          Text(L("Use at least 12 characters. A long, unique passphrase works best.")).font(.caption)
-            .foregroundStyle(.secondary)
-        }
+
         if mode == .create {
-          Toggle(L("Enable device unlock on this Mac"), isOn: $remember)
-          Text(L("Uses Touch ID or your Mac login when supported. Keep your project password for recovery."))
-            .font(.caption).foregroundStyle(.secondary)
-          Text(L("Import copies files. It does not remove the original files.")).font(.caption)
-            .foregroundStyle(.secondary)
-        }
-        if mode == .importPackage {
-          SecureField(L("New local password (optional)"), text: $localPassword)
-          Text(L("Leave blank to use the package password for this local project.")).font(.caption)
-            .foregroundStyle(.secondary)
+          VStack(alignment: .leading, spacing: 8) {
+            Toggle(L("Enable device unlock on this Mac"), isOn: $remember).toggleStyle(.checkbox)
+            Text(
+              L("Uses Touch ID or your Mac login when supported. Keep your project password for recovery.")
+            )
+            .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+          }.padding(.leading, 134)
+          if !urls.isEmpty {
+            Label(L("Import copies files. It does not remove the original files."), systemImage: "doc.on.doc")
+              .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+          }
         }
         if mode == .exportPackage {
-          Label(L("There is no password reset for an exported package."), systemImage: "exclamationmark.lock")
-            .font(.callout).foregroundStyle(.orange)
-          Text(
-            L(
-              "The export has a fresh encryption key. Device unlock and the original project password cannot recover it."
-            )
-          ).font(.caption).foregroundStyle(.secondary)
+          HStack(alignment: .top, spacing: 10) {
+            Image(systemName: "exclamationmark.lock").foregroundStyle(.orange)
+              .font(.system(size: 17)).accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 6) {
+              Text(L("There is no password reset for an exported package.")).font(.callout.weight(.medium))
+              Text(
+                L(
+                  "The export has a fresh encryption key. Device unlock and the original project password cannot recover it."
+                )
+              )
+              .font(.callout).foregroundStyle(.secondary)
+            }.fixedSize(horizontal: false, vertical: true)
+          }
         }
         if mode == .unlock, let id = projectID {
           Button {
             model.unlock(id, password: "", useDevice: true)
           } label: {
             Label(L("Unlock with Touch ID or Mac login"), systemImage: "touchid")
-          }
-          .disabled(!VaultKeychain.isAvailable(projectID: id) || model.busy)
+          }.buttonStyle(.bordered).padding(.leading, 134)
+            .disabled(!VaultKeychain.isAvailable(projectID: id) || model.busy)
         }
-      }
-      if let failure { Text(failure).foregroundStyle(.red).font(.callout) }
-      if processing || model.busy { ProgressView().controlSize(.small) }
-      HStack {
-        Spacer()
-        Button(L("Cancel")) { dismiss() }.keyboardShortcut(.cancelAction).disabled(processing || model.busy)
-        Button(actionLabel, action: submit).buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction)
-          .disabled(!valid || processing || model.busy)
-      }
-    }.textFieldStyle(.roundedBorder).padding(28).frame(width: 440)
-      .interactiveDismissDisabled(processing || model.busy)
-      .onAppear {
-        name =
-          mode == .newFile ? "untitled.md" : (urls.first?.deletingPathExtension().lastPathComponent ?? "");
-        focused = true
-      }
-      .onDisappear {
-        password = ""; confirmation = ""; localPassword = ""; name = ""; failure = nil
-      }
-      .onChange(of: model.session?.id) { _, value in
-        if value != nil && [.create, .unlock, .importPackage].contains(mode) { dismiss() }
-      }
-      .onChange(of: model.error) { _, value in if let value { failure = value; model.error = nil } }
+        if let failure {
+          Label(failure, systemImage: "exclamationmark.circle.fill")
+            .font(.callout).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true)
+        }
+      }.padding(24)
+
+      Divider()
+      HStack(spacing: 10) {
+        if processing || model.busy {
+          ProgressView().controlSize(.small)
+          Text(L("Working securely…")).font(.callout).foregroundStyle(.secondary)
+        }
+        Spacer(minLength: 16)
+        Button(L("Cancel")) { dismiss() }.keyboardShortcut(.cancelAction)
+          .buttonStyle(.bordered).disabled(processing || model.busy)
+        Button(actionLabel, action: submit).buttonStyle(.borderedProminent)
+          .keyboardShortcut(.defaultAction).disabled(!valid || processing || model.busy)
+      }.padding(.horizontal, 24).padding(.vertical, 16)
+    }
+    .font(.system(size: 13)).controlSize(.regular).textFieldStyle(.roundedBorder)
+    .frame(width: 520).background(Color(nsColor: .windowBackgroundColor))
+    .interactiveDismissDisabled(processing || model.busy)
+    .onAppear {
+      name = mode == .newFile ? "untitled.md" : (urls.first?.deletingPathExtension().lastPathComponent ?? "")
+      focused = mode == .create || mode == .newFile ? .name : .password
+    }
+    .onDisappear {
+      password = ""; confirmation = ""; localPassword = ""; name = ""; failure = nil
+    }
+    .onChange(of: model.session?.id) { _, value in
+      if value != nil && [.create, .unlock, .importPackage].contains(mode) { dismiss() }
+    }
+    .onChange(of: model.error) { _, value in if let value { failure = value; model.error = nil } }
   }
+
+  private var symbol: String {
+    switch mode {
+    case .create: "folder.badge.plus"
+    case .unlock: "lock"
+    case .importPackage: "square.and.arrow.down"
+    case .exportPackage: "square.and.arrow.up"
+    case .newFile: "doc.badge.plus"
+    }
+  }
+
+  private func formRow<Content: View>(
+    _ label: String, @ViewBuilder content: () -> Content
+  ) -> some View {
+    HStack(alignment: .firstTextBaseline, spacing: 14) {
+      Text(label).frame(width: 120, alignment: .trailing)
+        .fixedSize(horizontal: false, vertical: true)
+      content().frame(maxWidth: .infinity, alignment: .leading)
+    }
+  }
+
+  private func fieldHelp(_ text: String) -> some View {
+    Text(text).font(.callout).foregroundStyle(.secondary)
+      .fixedSize(horizontal: false, vertical: true).padding(.leading, 134)
+  }
+
   var actionLabel: String {
     switch mode {
     case .create: L("Create project");

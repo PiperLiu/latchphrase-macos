@@ -1,3 +1,23 @@
+# Interface refinement verification
+
+Date: 2026-11-15. Baseline: `57d729b`. This presentation pass retains the audited storage, key-management and network boundary.
+
+## Native interface review
+
+A release-built preview with the same executable code and sandbox entitlements, but a separate review bundle identifier, was operated with synthetic project data. The separate identity kept the existing application's projects and preferences untouched.
+
+Actually inspected: dark Simplified Chinese library and empty workbench; project creation and password-unlock forms; a three-file imported folder, source editor and populated prompt inspector; the offline network popover; light English preferences, library, source and empty inspector; and the new-file sheet with its filename focused and selected. Restart/password unlock recovered the synthetic project. The Markdown source/preview switch was exercised. The final preview was locked after review.
+
+The standard 1180-point window and a system-tiled approximately 900-point window were inspected. At the narrow size the editor reached its 340-point minimum while all three panes, the source/preview controls and inspector footer remained readable. This exposed and fixed a truncated redundant View label. Static project identity no longer has a glass capsule; disabled copy/upload actions use a neutral tint. A separate read-only source review found no further required fixes.
+
+## Final delivery checks
+
+No new tests mirror cosmetic layout code. The delivery checkout passed `make format`, `make validate` and `make probe`: **92 tests passed with zero failures** (76 XCTest cases and 16 Swift Testing cases). Strict formatting, security/specification contracts, all 199 matching English/Chinese catalog entries and all 189 literal source keys passed. The release build passed warnings-as-errors, strict signatures and Hardened Runtime verification. Native tests ran with host pasteboard access.
+
+The actual `dist/Latchphrase.app` returned `SANDBOX_NETWORK_DENIED`, `BROKER_DISABLED_WITHOUT_TRUSTED_SIGNING`, and `SANDBOX_ENCRYPTED_STORAGE_ROUNDTRIP_PASSED`. Both main app and helper remain without networking in this local build. Production signing and hardware-dependent checks remain subject to the security review's existing limits.
+
+---
+
 # Security follow-up verification
 
 Date: 2026-11-15. Baseline: `eb59757`. The requested delivery checkout passed `make validate` and `make probe` after the internal security audit. The initial-release results below remain historical evidence; the following results supersede their networking/signing claims for the updated build.

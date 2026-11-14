@@ -180,3 +180,30 @@
 "The clipboard could not be updated." = "The clipboard could not be updated.";
 
 "Network uploads require a trusted Developer ID build. This local build remains offline." = "Network uploads require a trusted Developer ID build. This local build remains offline.";
+
+"Unlock a project, or import files to start a new one." = "Unlock a project, or import files to start a new one.";
+"Create your first project" = "Create your first project";
+"Files" = "Files";
+"Add files" = "Add files";
+"Clear filter" = "Clear filter";
+"No files yet" = "No files yet";
+"Your files will appear here." = "Your files will appear here.";
+"No matching files" = "No matching files";
+"Start with a file" = "Start with a file";
+"Create a document, or import files into this project." = "Create a document, or import files into this project.";
+"Select a file in the navigator to begin." = "Select a file in the navigator to begin.";
+"Import…" = "Import…";
+"You can also drop a folder, file or ZIP here." = "You can also drop a folder, file or ZIP here.";
+"Appearance" = "Appearance";
+"Light" = "Light";
+"Dark" = "Dark";
+"File path" = "File path";
+
+"File tree" = "File tree";
+"Selections" = "Selections";
+"No selections yet" = "No selections yet";
+"Select lines in the editor, then choose Add selection." = "Select lines in the editor, then choose Add selection.";
+"Lines" = "Lines";
+"Remove destination" = "Remove destination";
+"Destination hostname" = "Destination hostname";
+"Uploading…" = "Uploading…";

@@ -8,6 +8,7 @@ import SwiftUI
 struct LatchphraseApp: App {
   @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
   @StateObject private var model = WorkspaceModel.shared
+  @AppStorage("appAppearance") private var appearance = "system"
   init() {
     if CommandLine.arguments.contains("--storage-probe") {
       do { try StorageProbe.run(); print("SANDBOX_ENCRYPTED_STORAGE_ROUNDTRIP_PASSED"); exit(0) } catch {
@@ -35,6 +36,7 @@ struct LatchphraseApp: App {
   var body: some Scene {
     Window("Latchphrase", id: "workspace") {
       WorkspaceView(model: model)
+        .preferredColorScheme(appearance == "dark" ? .dark : appearance == "light" ? .light : nil)
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didResignActiveNotification)) {
           _ in
           model.shielded = true; _ = model.save()
@@ -60,6 +62,7 @@ struct LatchphraseApp: App {
         }
     }
     .defaultSize(width: 1180, height: 760)
+    .windowToolbarStyle(.unifiedCompact(showsTitle: false))
     .commands {
       CommandGroup(replacing: .saveItem) {
         Button(L("Save")) { _ = model.save() }.keyboardShortcut("s").disabled(model.session == nil)
@@ -71,7 +74,10 @@ struct LatchphraseApp: App {
       }
       CommandGroup(replacing: .newItem) {}
     }
-    Settings { PreferencesView(model: model) }
+    Settings {
+      PreferencesView(model: model).preferredColorScheme(
+        appearance == "dark" ? .dark : appearance == "light" ? .light : nil)
+    }
   }
 }
 
@@ -120,10 +126,14 @@ struct LatchphraseApp: App {
 struct PreferencesView: View {
   @ObservedObject var model: WorkspaceModel
   @AppStorage("appLanguage") private var language = "system"
+  @AppStorage("appAppearance") private var appearance = "system"
   var body: some View {
     Form {
       Picker(L("Language"), selection: $language) {
         Text(L("System default")).tag("system"); Text("English").tag("en"); Text("简体中文").tag("zh-Hans")
+      }
+      Picker(L("Appearance"), selection: $appearance) {
+        Text(L("System default")).tag("system"); Text(L("Light")).tag("light"); Text(L("Dark")).tag("dark")
       }
       LabeledContent(L("Security"), value: L("Locks after 5 minutes of inactivity"))
       LabeledContent(L("Privacy"), value: L("Hides the workspace when inactive"))
@@ -137,6 +147,6 @@ struct PreferencesView: View {
         )
       ).font(.caption).foregroundStyle(.secondary)
       Text("Latchphrase 0.1.0").foregroundStyle(.secondary)
-    }.formStyle(.grouped).frame(width: 520, height: 300).padding(12).id(language)
+    }.formStyle(.grouped).frame(width: 540, height: 340).padding(12).id(language)
   }
 }

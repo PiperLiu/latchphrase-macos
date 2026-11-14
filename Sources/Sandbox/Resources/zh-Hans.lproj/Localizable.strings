@@ -180,3 +180,30 @@
 "The clipboard could not be updated." = "无法更新剪贴板。";
 
 "Network uploads require a trusted Developer ID build. This local build remains offline." = "网络上传需要受信任的 Developer ID 签名版本。此本机版本保持离线。";
+
+"Unlock a project, or import files to start a new one." = "解锁已有项目，或导入文件创建新项目。";
+"Create your first project" = "创建你的第一个项目";
+"Files" = "文件";
+"Add files" = "添加文件";
+"Clear filter" = "清除筛选";
+"No files yet" = "还没有文件";
+"Your files will appear here." = "添加的文件会显示在这里。";
+"No matching files" = "没有匹配的文件";
+"Start with a file" = "从一个文件开始";
+"Create a document, or import files into this project." = "新建文档，或将文件导入这个项目。";
+"Select a file in the navigator to begin." = "在左侧选择文件，即可开始。";
+"Import…" = "导入…";
+"You can also drop a folder, file or ZIP here." = "也可以将文件夹、文件或 ZIP 拖到这里。";
+"Appearance" = "外观";
+"Light" = "浅色";
+"Dark" = "深色";
+"File path" = "文件路径";
+
+"File tree" = "文件树";
+"Selections" = "选中的内容";
+"No selections yet" = "尚未添加选中内容";
+"Select lines in the editor, then choose Add selection." = "在编辑器中选中几行，然后点按“添加选中内容”。";
+"Lines" = "行";
+"Remove destination" = "移除目标网站";
+"Destination hostname" = "目标主机名";
+"Uploading…" = "正在上传…";

@@ -79,54 +79,62 @@ struct WorkspaceView: View {
   }
 
   @ToolbarContentBuilder var toolbar: some ToolbarContent {
-    ToolbarItem(placement: .navigation) {
-      Button {
-        if model.lock() { search = "" }
-      } label: {
-        Image(systemName: model.session == nil ? "lock.shield" : "square.grid.2x2")
+    if model.workspaceVisible {
+      ToolbarItem(placement: .navigation) {
+        Button {
+          if model.lock() { search = "" }
+        } label: {
+          Label(L("Project library"), systemImage: "square.grid.2x2")
+        }.help(L("Project library")).disabled(model.busy)
       }
-      .help(L("Project library")).disabled(model.busy)
     }
     ToolbarItem(placement: .principal) {
-      VStack(spacing: 1) {
-        Text(model.shielded ? "Latchphrase" : (model.session?.name ?? "Latchphrase")).font(.headline)
-        Text(model.session == nil ? L("Private project workspace") : L("Encrypted workspace")).font(.caption2)
-          .foregroundStyle(.secondary)
+      HStack(spacing: 7) {
+        Image(systemName: model.workspaceVisible ? "folder" : "lock.square.stack")
+          .font(.system(size: 12)).foregroundStyle(.secondary)
+        Text(model.workspaceVisible ? (model.session?.name ?? "Latchphrase") : "Latchphrase")
+          .font(.system(size: 13, weight: .semibold)).lineLimit(1).truncationMode(.middle)
+      }
+      .frame(maxWidth: 360)
+      .help(model.workspaceVisible ? (model.session?.name ?? "Latchphrase") : "Latchphrase")
+    }.sharedBackgroundVisibility(.hidden)
+    if model.workspaceVisible || model.session == nil {
+      ToolbarItemGroup(placement: .primaryAction) {
+        Button {
+          openPanel()
+        } label: {
+          Label(L("Import"), systemImage: "square.and.arrow.down")
+        }.help(L("Import files, folders or ZIP archives")).disabled(model.busy)
+        Button {
+          sheet = SheetRequest(mode: model.workspaceVisible ? .newFile : .create)
+        } label: {
+          Label(model.workspaceVisible ? L("New file") : L("New project"), systemImage: "plus")
+        }.help(model.workspaceVisible ? L("New file") : L("New project"))
+          .keyboardShortcut("n").disabled(model.busy)
+        if model.workspaceVisible {
+          Button {
+            sheet = SheetRequest(mode: .exportPackage)
+          } label: {
+            Label(L("Export project"), systemImage: "square.and.arrow.up")
+          }.help(L("Export project")).disabled(model.busy)
+        }
       }
     }
-    ToolbarItemGroup {
-      Button {
-        openPanel()
-      } label: {
-        Label(L("Import"), systemImage: "square.and.arrow.down")
-      }.help(L("Import files, folders or ZIP archives"))
-      if model.workspaceVisible {
-        Button {
-          sheet = SheetRequest(mode: .newFile)
-        } label: {
-          Label(L("New file"), systemImage: "doc.badge.plus")
-        }
-        Button {
-          sheet = SheetRequest(mode: .exportPackage)
-        } label: {
-          Label(L("Export project"), systemImage: "square.and.arrow.up")
-        }
+    if model.workspaceVisible {
+      ToolbarSpacer(.fixed, placement: .primaryAction)
+      ToolbarItem(placement: .primaryAction) {
         Button {
           _ = model.lock()
         } label: {
           Label(L("Lock"), systemImage: "lock")
-        }.keyboardShortcut("l", modifiers: [.command, .shift])
-        Button {
-          model.inspector.toggle()
-        } label: {
+        }
+        .help(L("Lock")).keyboardShortcut("l", modifiers: [.command, .shift])
+      }
+      ToolbarSpacer(.fixed, placement: .primaryAction)
+      ToolbarItem(placement: .primaryAction) {
+        Toggle(isOn: $model.inspector) {
           Label(L("Prompt composer"), systemImage: "sidebar.right")
-        }
-      } else if model.session == nil {
-        Button {
-          sheet = SheetRequest(mode: .create)
-        } label: {
-          Label(L("New project"), systemImage: "plus")
-        }
+        }.toggleStyle(.button).help(L("Prompt composer"))
       }
     }
   }
@@ -134,106 +142,86 @@ struct WorkspaceView: View {
   var library: some View {
     HStack(spacing: 0) {
       VStack(alignment: .leading, spacing: 20) {
-        Label("Latchphrase", systemImage: "lock.square.stack").font(.title2.weight(.semibold))
-        Text(L("PROJECT LIBRARY")).font(.caption.weight(.semibold)).foregroundStyle(.secondary).padding(
-          .top, 20)
-        Label(L("On this Mac"), systemImage: "internaldrive").font(.headline)
-        Text(L("Project names and contents stay encrypted until you unlock them.")).font(.callout)
-          .foregroundStyle(.secondary)
+        Label("Latchphrase", systemImage: "lock.square.stack")
+          .font(.system(size: 16, weight: .semibold)).padding(.bottom, 14)
+        Text(L("Project library")).font(.system(size: 12, weight: .semibold)).foregroundStyle(.secondary)
+        Label(L("On this Mac"), systemImage: "internaldrive")
+          .font(.system(size: 13, weight: .medium)).frame(maxWidth: .infinity, alignment: .leading)
+          .padding(10).background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 6))
+        Text(L("Project names and contents stay encrypted until you unlock them."))
+          .font(.system(size: 12)).foregroundStyle(.secondary).lineSpacing(3)
         Spacer()
-        Label(L("Network blocked"), systemImage: "network.slash").font(.caption).foregroundStyle(.secondary)
-      }.padding(28).frame(width: 255).frame(maxHeight: .infinity).background(.ultraThinMaterial)
+        Label(L("Private project workspace"), systemImage: "lock.shield")
+          .font(.system(size: 11)).foregroundStyle(.secondary)
+      }.padding(22).frame(width: 240).frame(maxHeight: .infinity).background(.bar)
       Divider()
-      VStack(alignment: .leading, spacing: 24) {
-        VStack(alignment: .leading, spacing: 7) {
-          Text(L("Your private workspace.")).font(.system(size: 30, weight: .semibold))
-          Text(L("Open a project, or bring something worth keeping private.")).font(.callout).foregroundStyle(
-            .secondary)
-        }
-        HStack(spacing: 12) {
-          Button {
-            openPanel()
-          } label: {
-            Label(L("Import files or folder…"), systemImage: "folder.badge.plus")
-          }.buttonStyle(.borderedProminent).controlSize(.large)
+      VStack(alignment: .leading, spacing: 22) {
+        HStack(alignment: .top) {
+          VStack(alignment: .leading, spacing: 7) {
+            Text(L("Project library")).font(.system(size: 24, weight: .semibold))
+            Text(L("Unlock a project, or import files to start a new one."))
+              .font(.system(size: 13)).foregroundStyle(.secondary)
+          }
+          Spacer(minLength: 16)
           Button {
             sheet = SheetRequest(mode: .create)
           } label: {
-            Text(L("New empty project"))
-          }.controlSize(.large)
+            Label(L("New project"), systemImage: "plus")
+          }.controlSize(.regular)
         }
         if model.projects.isEmpty {
-          VStack(spacing: 12) {
-            Image(systemName: "tray.and.arrow.down").font(.system(size: 38, weight: .light)).foregroundStyle(
-              .secondary)
-            Text(L("Drop a folder, file or ZIP here")).font(.headline)
+          VStack(spacing: 18) {
+            Image(systemName: "folder.badge.plus").font(.system(size: 42, weight: .light))
+              .foregroundStyle(.secondary).padding(.bottom, 4)
+            VStack(spacing: 8) {
+              Text(L("Create your first project")).font(.system(size: 20, weight: .semibold))
+              Text(L("Drop a folder, file or ZIP here")).font(.system(size: 13)).foregroundStyle(.secondary)
+            }
+            Button {
+              openPanel()
+            } label: {
+              Label(L("Import files or folder…"), systemImage: "square.and.arrow.down")
+            }.buttonStyle(.borderedProminent).controlSize(.large)
             Text(L("Import copies your files into an encrypted project. Originals stay where they are."))
-              .foregroundStyle(.secondary).multilineTextAlignment(.center).frame(maxWidth: 360)
+              .font(.system(size: 12)).foregroundStyle(.secondary).multilineTextAlignment(.center)
+              .lineSpacing(3).frame(maxWidth: 330)
           }.frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(
-              RoundedRectangle(cornerRadius: 12).strokeBorder(
-                .quaternary, style: StrokeStyle(lineWidth: 1, dash: [5, 4])))
         } else {
           ScrollView {
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 230), spacing: 14)], spacing: 14) {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 240), spacing: 12)], spacing: 12) {
               ForEach(model.projects, id: \.id) { project in
                 Button {
                   sheet = SheetRequest(mode: .unlock, projectID: project.id)
                 } label: {
-                  VStack(alignment: .leading, spacing: 18) {
-                    HStack {
-                      Image(systemName: "lock.doc").font(.title).foregroundStyle(.blue); Spacer();
-                      Image(systemName: "chevron.right").foregroundStyle(.tertiary)
-                    }
+                  HStack(spacing: 12) {
+                    Image(systemName: "lock.doc").font(.system(size: 22, weight: .regular)).foregroundStyle(
+                      .secondary)
                     VStack(alignment: .leading, spacing: 5) {
-                      Text(L("Locked project") + " · " + project.id.uuidString.prefix(6)).font(.headline)
-                      Text(project.modified.formatted(date: .abbreviated, time: .shortened)).font(.caption)
-                        .foregroundStyle(.secondary)
+                      Text(L("Locked project") + " · " + project.id.uuidString.prefix(6))
+                        .font(.system(size: 13, weight: .medium))
+                      Text(project.modified.formatted(date: .abbreviated, time: .shortened))
+                        .font(.system(size: 11)).foregroundStyle(.secondary)
                     }
-                  }.padding(20).frame(maxWidth: .infinity, alignment: .leading)
+                    Spacer(minLength: 8)
+                    Image(systemName: "chevron.right").font(.system(size: 10, weight: .semibold))
+                      .foregroundStyle(.tertiary)
+                  }.padding(16).frame(maxWidth: .infinity, alignment: .leading)
                     .background(
-                      Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 10)
+                      Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 8)
                     )
-                    .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(.quaternary))
+                    .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(.quaternary, lineWidth: 0.5))
                 }.buttonStyle(.plain)
               }
             }
           }
         }
-      }.padding(38).frame(maxWidth: .infinity, maxHeight: .infinity)
+      }.padding(32).frame(maxWidth: .infinity, maxHeight: .infinity)
     }
   }
 
   var workbench: some View {
     HSplitView {
-      VStack(spacing: 0) {
-        HStack {
-          Text(L("NAVIGATOR")).font(.caption.weight(.semibold)).foregroundStyle(.secondary); Spacer();
-          Text("\(model.files.count)").font(.caption).foregroundStyle(.secondary)
-        }.padding(14)
-        TextField(L("Filter files"), text: $search).textFieldStyle(.roundedBorder).padding(.horizontal, 10)
-          .padding(.bottom, 10)
-        Divider()
-        ScrollView {
-          VStack(alignment: .leading, spacing: 2) {
-            FileTree(nodes: tree, model: model)
-          }.padding(8)
-        }
-        Divider()
-        HStack {
-          Button {
-            sheet = SheetRequest(mode: .newFile)
-          } label: {
-            Image(systemName: "doc.badge.plus")
-          }.help(L("New file"))
-          Button {
-            openPanel()
-          } label: {
-            Image(systemName: "folder.badge.plus")
-          }.help(L("Import"))
-          Spacer()
-        }.buttonStyle(.borderless).padding(10)
-      }.frame(minWidth: 190, idealWidth: 235, maxWidth: 360).background(.ultraThinMaterial)
+      navigator
       VStack(spacing: 0) {
         if let file = model.file {
           ScrollView(.horizontal, showsIndicators: false) {
@@ -244,13 +232,15 @@ struct WorkspaceView: View {
                     model.select(id)
                   } label: {
                     HStack(spacing: 7) {
-                      Image(systemName: fileSymbol(tab.path)); Text((tab.path as NSString).lastPathComponent);
+                      Image(systemName: fileSymbol(tab.path)).foregroundStyle(.secondary);
+                      Text((tab.path as NSString).lastPathComponent);
                       if id == model.selectedID && model.dirty { Circle().frame(width: 5, height: 5) }
                     }
-                    .font(.system(size: 12)).padding(.horizontal, 15).frame(height: 36)
+                    .font(.system(size: 12, weight: id == model.selectedID ? .medium : .regular))
+                    .lineLimit(1).truncationMode(.middle).padding(.horizontal, 14).frame(height: 32)
                     .background(id == model.selectedID ? Color(nsColor: .textBackgroundColor) : Color.clear)
                   }.buttonStyle(.plain)
-                  Divider().frame(height: 22)
+                  Divider().frame(height: 18)
                 }
               }
             }
@@ -258,34 +248,116 @@ struct WorkspaceView: View {
           Divider()
           HStack {
             Label(file.path, systemImage: fileSymbol(file.path)).font(.caption).foregroundStyle(.secondary)
-              .lineLimit(1)
+              .lineLimit(1).truncationMode(.middle).help(file.path)
             Spacer()
             if ["md", "markdown"].contains((file.path as NSString).pathExtension.lowercased()) {
               Picker(L("View"), selection: $preview) {
                 Text(L("Source")).tag(false); Text(L("Preview")).tag(true)
-              }.pickerStyle(.segmented).frame(width: 145)
+              }.pickerStyle(.segmented).labelsHidden().frame(width: 140)
             }
             if model.textIsEditable {
               Button {
                 model.addSelection()
               } label: {
                 Label(L("Add selection"), systemImage: "text.badge.plus")
-              }.buttonStyle(.borderless).font(.caption)
+              }.labelStyle(.iconOnly).buttonStyle(.borderless).font(.system(size: 13))
+                .help(L("Add selection")).accessibilityLabel(L("Add selection"))
             }
-          }.padding(.horizontal, 16).frame(height: 38)
+          }.controlSize(.small).padding(.horizontal, 14).frame(height: 32)
           Divider()
           editor(file).id(file.id)
         } else {
-          ContentUnavailableView(
-            L("Choose a file"), systemImage: "doc.text",
-            description: Text(L("Import files or create a new document to begin.")))
+          emptyEditor
         }
-      }.frame(minWidth: 400, maxWidth: .infinity, maxHeight: .infinity).background(
+      }.frame(minWidth: 340, maxWidth: .infinity, maxHeight: .infinity).background(
         Color(nsColor: .textBackgroundColor))
       if model.inspector {
-        PromptInspector(model: model).frame(minWidth: 300, idealWidth: 330, maxWidth: 450)
+        PromptInspector(model: model).frame(minWidth: 280, idealWidth: 320, maxWidth: 360)
       }
     }
+  }
+
+  var navigator: some View {
+    VStack(spacing: 0) {
+      HStack(spacing: 8) {
+        Text(L("Files")).font(.system(size: 12, weight: .semibold))
+        Text("\(model.files.count)").font(.system(size: 11).monospacedDigit()).foregroundStyle(.secondary)
+        Spacer()
+        Menu {
+          Button(L("New file"), systemImage: "doc.badge.plus") { sheet = SheetRequest(mode: .newFile) }
+          Button(L("Import files or folder…"), systemImage: "folder.badge.plus", action: openPanel)
+        } label: {
+          Image(systemName: "plus").font(.system(size: 12))
+        }
+        .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+        .help(L("Add files")).accessibilityLabel(L("Add files")).disabled(model.busy)
+      }.foregroundStyle(.secondary).padding(.horizontal, 14).frame(height: 38)
+      if !model.files.isEmpty {
+        HStack(spacing: 6) {
+          Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+          TextField(L("Filter files"), text: $search).textFieldStyle(.plain)
+          if !search.isEmpty {
+            Button {
+              search = ""
+            } label: {
+              Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
+            }
+            .buttonStyle(.plain).help(L("Clear filter")).accessibilityLabel(L("Clear filter"))
+          }
+        }.font(.system(size: 12)).padding(.horizontal, 8).frame(height: 27)
+          .background(.quaternary.opacity(0.4), in: RoundedRectangle(cornerRadius: 6))
+          .padding(.horizontal, 10).padding(.bottom, 9)
+      }
+      Divider()
+      if model.files.isEmpty {
+        VStack(spacing: 6) {
+          Text(L("No files yet")).font(.system(size: 12, weight: .medium))
+          Text(L("Your files will appear here.")).font(.system(size: 11)).foregroundStyle(.secondary)
+        }.foregroundStyle(.secondary).frame(maxWidth: .infinity).padding(.top, 28)
+        Spacer()
+      } else if tree.isEmpty {
+        Text(L("No matching files")).font(.system(size: 12)).foregroundStyle(.secondary)
+          .padding(.top, 28)
+        Spacer()
+      } else {
+        ScrollView {
+          VStack(alignment: .leading, spacing: 1) { FileTree(nodes: tree, model: model) }
+            .padding(.horizontal, 6).padding(.vertical, 8)
+        }
+      }
+    }.frame(minWidth: 200, idealWidth: 240, maxWidth: 260).background(.bar)
+  }
+
+  var emptyEditor: some View {
+    VStack(spacing: 20) {
+      Image(systemName: model.files.isEmpty ? "doc.badge.plus" : "doc.text")
+        .font(.system(size: 40, weight: .light)).foregroundStyle(.secondary)
+      VStack(spacing: 8) {
+        Text(model.files.isEmpty ? L("Start with a file") : L("Choose a file"))
+          .font(.system(size: 20, weight: .semibold))
+        Text(
+          model.files.isEmpty
+            ? L("Create a document, or import files into this project.")
+            : L("Select a file in the navigator to begin.")
+        )
+        .font(.system(size: 13)).foregroundStyle(.secondary)
+        .multilineTextAlignment(.center).lineSpacing(3).frame(maxWidth: 310)
+      }
+      if model.files.isEmpty {
+        HStack(spacing: 10) {
+          Button {
+            sheet = SheetRequest(mode: .newFile)
+          } label: {
+            Label(L("New file"), systemImage: "plus")
+          }
+          .buttonStyle(.borderedProminent)
+          Button(action: openPanel) { Label(L("Import…"), systemImage: "square.and.arrow.down") }
+            .buttonStyle(.bordered)
+        }.controlSize(.large).disabled(model.busy)
+        Text(L("You can also drop a folder, file or ZIP here."))
+          .font(.system(size: 11)).foregroundStyle(.secondary)
+      }
+    }.padding(32).frame(maxWidth: .infinity, maxHeight: .infinity)
   }
 
   @ViewBuilder func editor(_ file: VaultFile) -> some View {
@@ -315,7 +387,7 @@ struct WorkspaceView: View {
   var statusBar: some View {
     VStack(spacing: 0) {
       Divider()
-      HStack(spacing: 14) {
+      HStack(spacing: 12) {
         Label(
           model.session == nil ? L("Locked") : (model.dirty ? L("Unsaved changes") : L("Encrypted")),
           systemImage: model.session == nil ? "lock.fill" : "checkmark.shield"
@@ -340,12 +412,15 @@ struct WorkspaceView: View {
         } label: {
           Label(
             model.uploadInProgress ? L("Uploading snapshot…") : L("Network blocked"),
-            systemImage: model.uploadInProgress ? "arrow.up.circle" : "network.slash")
+            systemImage: model.uploadInProgress ? "arrow.up.circle" : "network.slash"
+          )
+          .foregroundStyle(.secondary)
         }.buttonStyle(.plain)
           .popover(isPresented: $showNetwork, arrowEdge: .bottom) {
             NetworkPanel(model: model).frame(width: 390)
           }
-      }.font(.system(size: 11)).padding(.horizontal, 14).frame(height: 28).background(.bar)
+      }.font(.system(size: 11)).controlSize(.small).padding(.horizontal, 12).frame(height: 26).background(
+        .bar)
     }
   }
   var tree: [FileNode] {
@@ -420,13 +495,15 @@ struct FileTree: View {
           model.select(id)
         } label: {
           Label(node.name, systemImage: fileSymbol(node.name)).font(.system(size: 12))
-            .lineLimit(1).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 8).padding(
-              .vertical, 6
+            .lineLimit(1).truncationMode(.middle).frame(maxWidth: .infinity, alignment: .leading).padding(
+              .horizontal, 8
+            ).padding(
+              .vertical, 5
             )
             .background(
               model.selectedID == id ? Color.accentColor.opacity(0.16) : Color.clear,
               in: RoundedRectangle(cornerRadius: 5))
-        }.buttonStyle(.plain)
+        }.buttonStyle(.plain).help(node.name)
           .contextMenu {
             Button(L("Add entire file to prompt")) {
               model.select(id); model.addSelection(wholeFile: true)
