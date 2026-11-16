@@ -204,6 +204,7 @@ final class WorkspaceModel: ObservableObject {
     } catch { self.error = importErrorMessage(error, includeLocation: !shielded); return false }
   }
   @discardableResult func lock() -> Bool {
+    PreferencePrivacy.shared.purge()
     SecureClipboard.clearOwned()
     if busy { requestSecurityLock(); return false }
     securityGeneration &+= 1

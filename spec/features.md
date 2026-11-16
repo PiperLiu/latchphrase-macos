@@ -16,6 +16,8 @@
 
 ## Interaction and persistence
 
+Known application-domain file-panel navigation history is cleaned on startup, lifecycle boundaries and preference changes. Project/search/network fields disable automatic correction and Writing Tools. These controls reduce metadata residue; they do not promise deletion of OS-managed histories or backups. See [plaintext persistence audit](security-audit-2026-11-17.md).
+
 The library intentionally lists locked project identifiers instead of revealing encrypted names. Unlock opens one project at a time. The navigator filters relative paths; open files appear as tabs. File content never becomes a filesystem URL inside the editor. Text saves after 700 ms and on navigation, lock, and termination. A save error retains content behind the privacy shield and prevents destructive termination. Busy lock requests queue immediately, revoke pending exports/uploads, and keep the shield active until work finishes. Inactive workbenches are removed from the view hierarchy. Idle timeout is five minutes.
 
 The text component is an isolated AppKit NSTextView wrapper, chosen over a whole editor fork or transitive Tree-sitter dependency graph for this first boundary-focused release. It receives strings and line selections only. It does not use NSDocument autosave/versioning, language services, plugins, text predictions, remote resources, or ordinary plaintext file saves.

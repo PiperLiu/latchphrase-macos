@@ -128,6 +128,7 @@ struct NetworkPanel: View {
           .font(.system(size: 12)).foregroundStyle(.secondary).padding([.horizontal, .bottom], 16)
       }
     }.font(.system(size: 13)).controlSize(.small).textFieldStyle(.roundedBorder)
+      .autocorrectionDisabled().writingToolsBehavior(.disabled)
       .onDisappear {
         password = ""; destination = ""; host = ""
       }

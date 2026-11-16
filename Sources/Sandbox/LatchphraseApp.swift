@@ -36,6 +36,7 @@ struct LatchphraseApp: App {
   var body: some Scene {
     Window("Latchphrase", id: "workspace") {
       WorkspaceView(model: model)
+        .autocorrectionDisabled().writingToolsBehavior(.disabled)
         .preferredColorScheme(appearance == "dark" ? .dark : appearance == "light" ? .light : nil)
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didResignActiveNotification)) {
           _ in
@@ -85,6 +86,9 @@ struct LatchphraseApp: App {
 
 @MainActor final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
   var monitor: Any?
+  func applicationWillFinishLaunching(_ notification: Notification) { PreferencePrivacy.shared.start() }
+  func applicationWillTerminate(_ notification: Notification) { PreferencePrivacy.shared.stop() }
+  func applicationDidResignActive(_ notification: Notification) { PreferencePrivacy.shared.purge() }
   func applicationDidFinishLaunching(_ notification: Notification) {
     NSApplication.shared.activate(ignoringOtherApps: true)
     for window in NSApplication.shared.windows { configureWindow(window) }

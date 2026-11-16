@@ -14,5 +14,6 @@ These documents describe the current implementation. Changes to behavior, format
 | [development](development.md) | Build, signing, checks and CI | Makefile, Scripts, Config |
 | [verification](verification.md) | Executed evidence and unverified scenarios | Tests and packaged application |
 | [security audit](security-audit-2026-11-15.md) | Findings, fixes and regression evidence from the first internal audit | All security-sensitive modules |
+| [plaintext persistence audit](security-audit-2026-11-17.md) | Password/key/content write paths, observed file-panel history, cleanup and limits | VaultCore, native UI, preferences, storage probe |
 
 Version: **0.1.0**. Application: **Latchphrase**. Repository: **latchphrase-macos**. Platform: **macOS 26 and later**. Source and docs: English. UI: English and Simplified Chinese.

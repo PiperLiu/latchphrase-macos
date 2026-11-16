@@ -1,3 +1,13 @@
+# Plaintext persistence audit — 2026-11-17
+
+Source review and a non-following inventory found no application-managed plaintext password/key/content file, but reproduced a sensitive source-directory bookmark in AppKit's `NSOSPLastRootDirectory` preference. Added scoped navigation-history cleanup and disabled form/search/network autocorrection and Writing Tools. See the [audit report](security-audit-2026-11-17.md) for exact findings and remaining OS state.
+
+`make format validate` passed **122 tests, zero failures**: 31 VaultCore, 33 native/workspace XCTest, 42 ContentTools and 16 network Swift Testing. Four new tests exercise preference-domain isolation, real notification-driven cleanup, detection of raw/encoded password/key leaks, and the expanded save/export/import persistence probe. Release compilation, localization parity (259 keys), strict signatures and icon checks passed. The final packaged `make probe` reported network denial, disabled local broker and a successful encrypted-storage round trip. The storage probe now checks three distinct synthetic passwords, sensitive metadata, contents and raw local/imported keys in common accidental encodings, every output file's 0600 permissions, and absence of extra sidecar/temp files.
+
+The isolated native review app removed its old source-directory preference on launch. Accepting the real file chooser populated the expected project form without retaining the navigation key or source-folder bytes in its preference file; cancelling and quitting worked. A final scan of its accessible, non-symlinked Data subtree found two regular files and no known synthetic password/content/source-folder sentinel in UTF-8 or UTF-16. The system Go to Folder field nevertheless retained the earlier path, demonstrating the separate OS-history limitation. No real user project was decrypted and no real password or Keychain item was read or changed. UI input-assistance changes are source/compilation verified; no claim of exhaustive input-method or Writing Tools penetration testing is made.
+
+---
+
 # Repository imports and operation progress — 2026-11-17
 
 Added memory-only source/member diagnostics, optional local `.gitignore` filtering and separate `.git` exclusion, and stage-based progress for import, encryption, password/device unlock and package operations. The storage format, no-follow checks, resource ceilings and network entitlements are unchanged.

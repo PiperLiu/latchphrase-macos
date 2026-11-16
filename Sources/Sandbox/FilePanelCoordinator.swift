@@ -13,12 +13,14 @@ final class SystemFilePanel: FilePanelPresenting {
   let panel: NSSavePanel
   init(_ panel: NSSavePanel) { self.panel = panel }
   func begin(on window: NSWindow, completion: @escaping @MainActor ([URL]?) -> Void) {
+    PreferencePrivacy.shared.purge()
     panel.beginSheetModal(for: window) { [self] response in
+      defer { PreferencePrivacy.shared.purge() }
       guard response == .OK else { completion(nil); return }
       completion((panel as? NSOpenPanel)?.urls ?? panel.url.map { [$0] })
     }
   }
-  func cancel() { panel.cancel(nil) }
+  func cancel() { panel.cancel(nil); PreferencePrivacy.shared.purge() }
 }
 
 /// Owns one asynchronous system panel. Cancel invalidates callbacks before touching AppKit.

@@ -165,6 +165,7 @@ struct ProjectSheet: View {
       }.padding(.horizontal, 24).padding(.vertical, 16)
     }
     .font(.system(size: 13)).controlSize(.regular).textFieldStyle(.roundedBorder)
+    .autocorrectionDisabled().writingToolsBehavior(.disabled)
     .frame(width: 520).background(Color(nsColor: .windowBackgroundColor))
     .background(HostingWindowReader { hostingWindow = $0 })
     .interactiveDismissDisabled(processing || model.busy)
