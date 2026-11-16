@@ -209,3 +209,17 @@
 "Uploading…" = "Uploading…";
 
 "Unable to show the file picker. Close other dialogs and try again." = "Unable to show the file picker. Close other dialogs and try again.";
+
+"Enter a file path." = "Enter a file path.";
+
+"Enter a project name." = "Enter a project name.";
+
+"Use at least 12 characters (%d more needed)." = "Use at least 12 characters (%d more needed).";
+
+"Enter your password." = "Enter your password.";
+
+"Enter the password again." = "Enter the password again.";
+
+"Passwords do not match." = "Passwords do not match.";
+
+"Complete the required fields to continue." = "Complete the required fields to continue.";

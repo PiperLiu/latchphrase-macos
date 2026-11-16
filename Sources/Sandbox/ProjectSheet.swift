@@ -19,7 +19,8 @@ struct ProjectSheet: View {
   @State private var remember = false
   @State private var processing = false
   @State private var failure: String?
-  private enum Field: Hashable { case name, password }
+  private enum Field: Hashable { case name, password, confirmation, localPassword }
+  @State private var touched: Set<Field> = []
   @FocusState private var focused: Field?
   var title: String {
     switch mode {
@@ -42,7 +43,7 @@ struct ProjectSheet: View {
 
         VStack(alignment: .leading, spacing: 14) {
           if mode == .create {
-            formRow(L("Project name")) {
+            formRow(L("Project name"), field: .name) {
               TextField("", text: $name).focused($focused, equals: .name)
                 .accessibilityLabel(L("Project name"))
             }
@@ -55,25 +56,28 @@ struct ProjectSheet: View {
             }
           }
           if mode == .newFile {
-            formRow(L("File path")) {
+            formRow(L("File path"), field: .name) {
               TextField("notes/ideas.md", text: $name).focused($focused, equals: .name)
                 .accessibilityLabel(L("File path"))
             }
             fieldHelp(L("Use / to create folders. Your new document is encrypted immediately."))
           } else {
-            formRow(mode == .exportPackage ? L("Export password") : L("Password")) {
+            formRow(mode == .exportPackage ? L("Export password") : L("Password"), field: .password) {
               SecureField("", text: $password).focused($focused, equals: .password)
                 .accessibilityLabel(mode == .exportPackage ? L("Export password") : L("Password"))
             }
             if mode == .create || mode == .exportPackage {
-              formRow(L("Confirm password")) {
-                SecureField("", text: $confirmation).accessibilityLabel(L("Confirm password"))
+              formRow(L("Confirm password"), field: .confirmation) {
+                SecureField("", text: $confirmation).focused($focused, equals: .confirmation)
+                  .accessibilityLabel(L("Confirm password"))
               }
-              fieldHelp(L("Use at least 12 characters. A long, unique passphrase works best."))
+              if fieldError(.password) == nil {
+                fieldHelp(L("Use at least 12 characters. A long, unique passphrase works best."))
+              }
             }
             if mode == .importPackage {
-              formRow(L("New local password (optional)")) {
-                SecureField("", text: $localPassword)
+              formRow(L("New local password (optional)"), field: .localPassword) {
+                SecureField("", text: $localPassword).focused($focused, equals: .localPassword)
                   .accessibilityLabel(L("New local password (optional)"))
               }
               fieldHelp(L("Leave blank to use the package password for this local project."))
@@ -134,6 +138,7 @@ struct ProjectSheet: View {
           .buttonStyle(.bordered).disabled(processing || model.busy)
         Button(actionLabel, action: submit).buttonStyle(.borderedProminent)
           .keyboardShortcut(.defaultAction).disabled(!valid || processing || model.busy)
+          .help(valid ? actionLabel : L("Complete the required fields to continue."))
       }.padding(.horizontal, 24).padding(.vertical, 16)
     }
     .font(.system(size: 13)).controlSize(.regular).textFieldStyle(.roundedBorder)
@@ -143,6 +148,13 @@ struct ProjectSheet: View {
     .onAppear {
       name = mode == .newFile ? "untitled.md" : (urls.first?.deletingPathExtension().lastPathComponent ?? "")
       focused = mode == .create || mode == .newFile ? .name : .password
+    }
+    .onChange(of: name) { _, _ in touched.insert(.name) }
+    .onChange(of: password) { _, _ in touched.insert(.password) }
+    .onChange(of: confirmation) { _, _ in touched.insert(.confirmation) }
+    .onChange(of: localPassword) { _, _ in touched.insert(.localPassword) }
+    .onChange(of: focused) { previous, _ in
+      if let previous { touched.insert(previous) }
     }
     .onDisappear {
       filePanel.cancel()
@@ -164,13 +176,50 @@ struct ProjectSheet: View {
     }
   }
 
+  private func fieldError(_ field: Field) -> String? {
+    guard touched.contains(field) else { return nil }
+    switch field {
+    case .name:
+      guard name.trimmingCharacters(in: .whitespaces).isEmpty else { return nil }
+      return mode == .newFile ? L("Enter a file path.") : L("Enter a project name.")
+    case .password:
+      if mode == .create || mode == .exportPackage {
+        return password.count < 12
+          ? String(format: L("Use at least 12 characters (%d more needed)."), 12 - password.count) : nil
+      }
+      return password.isEmpty ? L("Enter your password.") : nil
+    case .confirmation:
+      if confirmation.isEmpty { return L("Enter the password again.") }
+      return confirmation != password ? L("Passwords do not match.") : nil
+    case .localPassword:
+      return !localPassword.isEmpty && localPassword.count < 12
+        ? String(format: L("Use at least 12 characters (%d more needed)."), 12 - localPassword.count) : nil
+    }
+  }
+
   private func formRow<Content: View>(
-    _ label: String, @ViewBuilder content: () -> Content
+    _ label: String, field: Field? = nil, @ViewBuilder content: () -> Content
   ) -> some View {
-    HStack(alignment: .firstTextBaseline, spacing: 14) {
-      Text(label).frame(width: 120, alignment: .trailing)
-        .fixedSize(horizontal: false, vertical: true)
-      content().frame(maxWidth: .infinity, alignment: .leading)
+    let error = field.flatMap { fieldError($0) }
+    return VStack(alignment: .leading, spacing: 6) {
+      HStack(alignment: .firstTextBaseline, spacing: 14) {
+        Text(label).frame(width: 120, alignment: .trailing)
+          .fixedSize(horizontal: false, vertical: true)
+          .foregroundStyle(error == nil ? Color.primary : Color.red)
+        content().frame(maxWidth: .infinity, alignment: .leading)
+          .overlay {
+            if error != nil {
+              RoundedRectangle(cornerRadius: 5).strokeBorder(Color.red, lineWidth: 1)
+                .allowsHitTesting(false).accessibilityHidden(true)
+            }
+          }
+          .accessibilityHint(error ?? "")
+      }
+      if let error {
+        Label(error, systemImage: "exclamationmark.circle.fill")
+          .font(.callout).foregroundStyle(.red)
+          .fixedSize(horizontal: false, vertical: true).padding(.leading, 134)
+      }
     }
   }
 
@@ -199,6 +248,7 @@ struct ProjectSheet: View {
     }
   }
   func submit() {
+    guard valid, !processing, !model.busy else { return }
     failure = nil
     switch mode {
     case .create: model.create(name: name, password: password, urls: urls, remember: remember)

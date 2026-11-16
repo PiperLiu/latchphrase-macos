@@ -209,3 +209,17 @@
 "Uploading…" = "正在上传…";
 
 "Unable to show the file picker. Close other dialogs and try again." = "无法显示文件选择器，请关闭其他对话框后重试。";
+
+"Enter a file path." = "请输入文件路径。";
+
+"Enter a project name." = "请输入项目名称。";
+
+"Use at least 12 characters (%d more needed)." = "密码至少需要 12 个字符，还差 %d 个。";
+
+"Enter your password." = "请输入密码。";
+
+"Enter the password again." = "请再次输入密码。";
+
+"Passwords do not match." = "两次输入的密码不一致。";
+
+"Complete the required fields to continue." = "请完成必填项并修正错误后继续。";

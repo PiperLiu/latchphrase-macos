@@ -29,3 +29,5 @@ The app icon uses three optical artwork tiers with ten native macOS representati
 A shared Xcode project supports Command-R for the complete signed app via the existing packaging pipeline; see `development.md`.
 
 Import and export use asynchronous window-attached system panels with cancellation and stale-callback protection. Importing into an empty project opens the first imported file after persistence succeeds. See `content.md`.
+
+Project forms provide field-level red text/borders, error icons and accessible corrective messages after editing or blur; password requirements are unchanged. See `design.md`.

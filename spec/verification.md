@@ -1,3 +1,11 @@
+# Inline validation feedback verification
+
+Date: 2026-11-16. Project forms now show field-level red labels/borders, error icons and accessible corrective messages after editing or blur. Password length, confirmation, required names and optional-local-password rules are unchanged. Submit also checks validity/busy state. `make format validate` passed all 97 tests, localization checks, release compilation and signed bundle verification. No new tests mirror cosmetic layout.
+
+The signed review build used an isolated application identity and the same form code. Actual native UI and screenshots confirmed an untouched form remains neutral; leaving the name blank shows its required-field error; a five-character password reports seven more characters needed; differing confirmation shows a mismatch; filling a name and matching twelve-character passwords removes all red feedback and enables Create project. Labels, error messages, red borders and keyboard focus remained readable in the Chinese dark appearance. Accessibility state exposed the corresponding field hints. The review was cancelled and quit without creating a project. English localization parity was checked automatically; VoiceOver speech and every appearance were not manually audited.
+
+---
+
 # Import-panel responsiveness verification
 
 Date: 2026-11-16. Baseline: `215afbd`. Replaced synchronous application-modal import/save dialogs with window-attached asynchronous panels. Added callback identity/cancellation control, a localized presentation-failure path, and automatic first-file selection after importing into an empty project. Specs and implementation were updated together.
