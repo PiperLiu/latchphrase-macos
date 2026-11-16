@@ -45,5 +45,7 @@ requirement = broker_info["LatchphraseClientRequirement"]
 assert requirement == peer.client_requirement(main_team)
 assert broker_info["LatchphraseNetworkUploadsEnabled"] is enabled
 assert (app / "Contents/Resources/AppIcon.icns").is_file()
+assert (app / "Contents/Resources/Assets.car").is_file()
+assert app_info["CFBundleIconName"] == "AppIcon"
 assert (app / "Contents/Resources/PrivacyInfo.xcprivacy").is_file()
 print("Bundle verified: UI offline; helper upload " + ("enabled for trusted Developer ID" if enabled else "disabled and OS-blocked") + "; Hardened Runtime enabled.")

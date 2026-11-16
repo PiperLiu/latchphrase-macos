@@ -9,6 +9,7 @@ These documents describe the current implementation. Changes to behavior, format
 | [storage](storage.md) | Versioned encrypted format and passwords | VaultCore |
 | [content](content.md) | Imports, prompts, chat envelope | ContentTools |
 | [network](network.md) | Offline main app and explicit upload broker | NetworkPolicy, NetworkBridge, NetworkBroker |
+| [icon](icon.md) | Size-aware artwork and native asset compilation | Config/IconSources, Scripts |
 | [design](design.md) | Native workbench intent and interaction rules | Sources/Sandbox |
 | [development](development.md) | Build, signing, checks and CI | Makefile, Scripts, Config |
 | [verification](verification.md) | Executed evidence and unverified scenarios | Tests and packaged application |

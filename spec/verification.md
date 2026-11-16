@@ -1,3 +1,13 @@
+# Size-aware icon verification
+
+Date: 2026-11-16. The approved sage/silver safe replaces the previous generated vector icon. Three tracked artwork masters produce ten macOS icon renditions. `make format`, `make validate` and packaged `make probe` passed: **92 tests, zero failures** (76 XCTest and 16 Swift Testing). Both signed processes retain their previous offline local-build boundary. Release warnings-as-errors, localization parity, strict signatures and Hardened Runtime checks passed.
+
+The icon gate verified all ten compiled asset-catalog renditions, scale/dimensions, RGBA alpha, distinct 16pt@2x and 32pt@1x artwork, and a complete compatibility ICNS including 1024px. The packaged ICNS was rendered with AppKit and visually inspected on light/dark backgrounds at 1x/2x, including 16/32/64/128-point requests. The tiny image omits marks and hardware; the 32-point image retains four marks. This is an asset rendering review, not a claim of exhaustive Finder/Dock cache or appearance testing across OS versions.
+
+The initial enclosing tool sandbox prevented Xcode service access; native compilation was rerun with host access. Current Xcode's reduced compatibility ICNS was detected by the completeness gate and replaced by an `iconutil` fallback built from the same catalog sources. Both modern asset storage and complete fallback are included. PNG source metadata was checked for local-path and identity sentinels; no private project data or machine paths were added to source documentation.
+
+---
+
 # Repository privacy hygiene verification
 
 Date: 2026-11-16. Added ignore coverage for local environment files, private keys, certificates/signing exports, provisioning profiles and Keychain databases. `git check-ignore --no-index` confirmed 26 sensitive path examples (including nested paths) are excluded and four ordinary source/document paths remain eligible. `git ls-files -ci --exclude-standard` returned no tracked files; `make lint` and `git diff --check` passed. This configuration/documentation-only change does not alter the app or rewrite commit identities/history; runtime tests and packaging were not repeated.

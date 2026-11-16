@@ -19,6 +19,8 @@ The package has small, explicit modules: `VaultCore` owns encryption and storage
 | `make app` | Build release executables, embed XPC service/resources, sign, and verify `dist/Latchphrase.app`. |
 | `make validate` | Run the required gate and build the verified signed application. |
 | `make probe` | Exercise UI socket denial, unavailable/rejected broker calls and a self-cleaning encrypted storage/export/import round trip in the signed sandbox, without remote traffic. |
+| `make icons` | Generate and compile all icon sizes; validate compiled catalog and ICNS. |
+| `make icon-preview` | Render the compiled ICNS in light/dark at 1x/2x for visual review. |
 | `make run` | Build then open the signed application. |
 | `make hooks` | Install the repository's local fast pre-commit lint hook. |
 

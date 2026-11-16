@@ -6,7 +6,7 @@ import re
 from pathlib import Path
 
 root = Path(__file__).resolve().parent.parent
-required = ["AGENTS.md", "README.md", "spec/README.md", "spec/security.md", "spec/storage.md", "spec/features.md", "spec/network.md", "spec/development.md"]
+required = ["AGENTS.md", "README.md", "spec/README.md", "spec/security.md", "spec/storage.md", "spec/features.md", "spec/network.md", "spec/development.md", "spec/icon.md"]
 for name in required:
     assert (root / name).is_file(), f"Missing project contract: {name}"
 main = plistlib.loads((root / "Config/Sandbox.entitlements").read_bytes())

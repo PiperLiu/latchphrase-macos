@@ -2,19 +2,19 @@ SHELL := /bin/bash
 APP_PATH ?= $(CURDIR)/dist/Latchphrase.app
 export CLANG_MODULE_CACHE_PATH := $(CURDIR)/.build/cache
 export SWIFTPM_MODULECACHE_OVERRIDE := $(CURDIR)/.build/cache
-.PHONY: help build app run format lint test check validate probe hooks clean
+.PHONY: help build app run format lint test check validate probe hooks clean icons icon-preview
 
 help:
-	@echo 'Latchphrase: make format | lint | test | check | app | probe | run | hooks'
+	@echo 'Latchphrase: make format | lint | test | check | app | icons | icon-preview | probe | run | hooks'
 
 build:
 	./Scripts/swift.sh build
 
 format:
-	xcrun swift-format format --in-place --recursive Package.swift Sources Tests
+	xcrun swift-format format --in-place --recursive Package.swift Sources Tests Scripts/build-icon.swift Scripts/preview-icons.swift
 
 lint:
-	xcrun swift-format lint --strict --recursive Package.swift Sources Tests
+	xcrun swift-format lint --strict --recursive Package.swift Sources Tests Scripts/build-icon.swift Scripts/preview-icons.swift
 	python3 Scripts/check-project.py
 	python3 Scripts/check-localization.py
 
@@ -41,3 +41,9 @@ hooks:
 
 clean:
 	swift package --scratch-path "$$(python3 Scripts/build-path.py)" clean
+
+icons:
+	./Scripts/build-icons.sh
+
+icon-preview: icons
+	xcrun swift Scripts/preview-icons.swift build/icons/compiled/AppIcon.icns build/icons/preview.png

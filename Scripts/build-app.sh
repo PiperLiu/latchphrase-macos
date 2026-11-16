@@ -16,7 +16,17 @@ mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" "$BROKER/Contents/MacOS
 cp "$BINARY_PATH/Latchphrase" "$APP/Contents/MacOS/Latchphrase"
 cp "$BINARY_PATH/NetworkBroker" "$BROKER/Contents/MacOS/NetworkBroker"
 cp Config/Info.plist "$APP/Contents/Info.plist"
-if [[ -f Config/AppIcon.icns ]]; then cp Config/AppIcon.icns "$APP/Contents/Resources/"; fi
+./Scripts/build-icons.sh
+cp build/icons/compiled/AppIcon.icns build/icons/compiled/Assets.car "$APP/Contents/Resources/"
+python3 - "$APP/Contents/Info.plist" <<'PYTHON'
+import plistlib
+import sys
+from pathlib import Path
+info_path = Path(sys.argv[1])
+info = plistlib.loads(info_path.read_bytes())
+info.update(plistlib.loads(Path("build/icons/partial-info.plist").read_bytes()))
+info_path.write_bytes(plistlib.dumps(info))
+PYTHON
 if [[ -f Config/PrivacyInfo.xcprivacy ]]; then cp Config/PrivacyInfo.xcprivacy "$APP/Contents/Resources/"; fi
 cp Config/NetworkBroker-Info.plist "$BROKER/Contents/Info.plist"
 shopt -s nullglob

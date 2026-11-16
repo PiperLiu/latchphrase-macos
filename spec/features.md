@@ -23,3 +23,5 @@ The text component is an isolated AppKit NSTextView wrapper, chosen over a whole
 Markdown is a native block/inline subset. Hyperlinks are rendered without opening a URL; no WebKit or remote resource fetch occurs. Image previews use a bounded, static first frame (4096-pixel decoded maximum dimension); animation and extra image representations are not rendered. Audio uses decrypted Data and stops on view teardown. Unsupported binary files remain in the encrypted project and are preserved on export.
 
 The refined workbench has a plain compact project title, grouped toolbar actions, bounded navigator/inspector widths, direct empty-project actions and persistent sheet labels. Preferences provide an app-only System/Light/Dark appearance override; English/Simplified Chinese remain supported. These presentation choices preserve the encrypted storage, disclosure and session-lifecycle contracts. See `design.md`.
+
+The app icon uses three optical artwork tiers with ten native macOS representations, including simplified 16-point and 32-point variants. Native asset compilation and bundle checks run during packaging; see `icon.md`.
