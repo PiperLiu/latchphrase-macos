@@ -232,3 +232,24 @@
 "A source file was moved or deleted. Select the file or folder again." = "源文件已移动或删除。请重新选择文件或文件夹。";
 
 "A source file changed during import. Wait for changes or syncing to finish, then retry." = "导入期间源文件发生了变化。请等待编辑或同步完成后重试。";
+"Selection list" = "选择清单";
+"End multi-select" = "结束多选";
+"Select lines and choose Add lines, or add an entire file with its + button." = "选中一些行后点击“添加行”，或点击文件旁的 + 添加整个文件。";
+"Entire file" = "整个文件";
+"Next reads the latest file contents. Line selections follow line numbers, so check them after editing." = "下一步会读取文件的最新内容。行选择按行号保留，编辑后请核对范围。";
+"Next…" = "下一步…";
+"Review & copy" = "预览并复制";
+"Contents are fixed for this review. Go back to edit or change your selection." = "本次预览内容已固定。返回后可继续编辑或调整选择。";
+"Token counts are approximate and vary by model and language." = "Token 数为粗略估算，会因模型和语言而异。";
+"%d characters · ≈ %d tokens" = "%d 字符 · 约 %d tokens";
+"Page %d of %d" = "第 %d 页，共 %d 页";
+"Previous page" = "上一页";
+"Next page" = "下一页";
+"The preview is paged for large selections. Copy includes every page." = "大量内容会分页预览。复制包含所有页面。";
+"Preparing preview…" = "正在准备预览…";
+"Back" = "返回";
+"Multi-select" = "多选模式";
+"Add lines" = "添加行";
+"Prompt preview" = "提示词预览";
+"A selected file or line range is no longer available. Remove it from the list and select it again." = "所选文件或行范围已不存在。请返回清单，移除此项并重新选择。";
+"The message asks the recipient not to echo decoded text unless you explicitly request it. This is an instruction, not a guarantee; the recipient and its tools may still expose content." = "消息会要求接收方默认不回显解密原文，除非你明确要求。这只是指令，不能保证执行；接收方及其工具仍可能暴露内容。";

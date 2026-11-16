@@ -1,5 +1,23 @@
 # Source availability diagnosis verification
 
+## Selection basket and modal review — 2026-11-17
+
+Replaced add-time source snapshots with file/range references. Next captures the latest saved editor buffer; the modal blocks editing and shares one composed result across preview, plaintext copy and chat obfuscation. Added bounded preview pages, whole-output character/token estimates, explicit invalid-range failures, and recipient no-echo instructions without decoder printing.
+
+The full suite passed 109 tests: 30 VaultCore, 27 native/workspace XCTest, 36 ContentTools, and 16 network Swift Testing cases. New regressions cover latest unsaved edits, review immutability and mutation rejection, Back/refresh, shield/lock cleanup, missing/shortened ranges, explicit whole-file selection, duplicate/reference/aggregate limits, read-only cut/paste rejection, 100,000 mixed-Unicode lines reassembled from bounded pages without loss, output limits, and decoder no-output/handling rules. The initial sandboxed test invocation could not access native pasteboards; the host-enabled run passed. Formatting, localization parity, release build and signed-bundle checks passed. The final packaged probes reported `SANDBOX_NETWORK_DENIED`, `BROKER_DISABLED_WITHOUT_TRUSTED_SIGNING`, and `SANDBOX_ENCRYPTED_STORAGE_ROUNDTRIP_PASSED`.
+
+A separate ad-hoc review app used the same executable and entitlements with an isolated bundle identifier/container and synthetic files. Native Chinese UI operations confirmed:
+
+- Multi-select reveals a list-only sidebar and explicit whole-file + controls; an empty list disables Next.
+- A file added before an edit shows the latest edited content after Next, with full-output metrics and read-only native text.
+- Copy and chat Generate & copy report success; the illustrated explanation includes the recipient-instruction limitation.
+- Back preserves the basket and editing works again; selecting a line adds an attributed range.
+- Shortening the file past that range produces a visible red corrective error and disables both disclosure actions.
+- A 30,000-line file produced a 25-page preview (1,290,133 characters); page navigation worked, changing whitespace options refreshed the output and reset pagination, and full-output Copy reported success.
+- Clear removed the basket and disabled Next. Manual lock cleared the workspace; the review app was then quit. Privacy shielding hid the workbench when the app lost focus; model tests separately verify revocation of an open review on shielding.
+
+Visual self-review inspected the list, normal modal, invalid-range modal, large-output modal and chat explanation in the running packaged app. This is not an independent UX audit or a model-tokenizer accuracy claim. The automatic 100,000-line test verifies byte-preserving pagination; it does not certify a particular UI frame rate or receiver compliance with chat instructions.
+
 Date: 2026-11-16. A user-selected test directory contained three macOS SF_DATALESS files. The old generic read error happened to suggest the right remedy, but incorrectly attributed every unreadable source to cloud storage. The updated importer was run against that actual directory and returned the explicit cloud-placeholder error; metadata afterward confirmed the files remained dataless. No cloud download or source modification was requested. This direct importer check was outside the app sandbox and does not certify provider behavior in every sandbox context.
 
 `make format validate` passed 101 tests with zero failures, including four new tests for dataless metadata and symlink precedence, errno classification, a missing selected file, and real permission-denied failures for both direct and nested selection. Existing path/archive security regressions passed. Release compilation, localization parity and signed bundle checks passed. Source-change failures are categorized explicitly; a new concurrent-modification stress test was not added. No personal source paths or contents were added to repository fixtures or documentation.

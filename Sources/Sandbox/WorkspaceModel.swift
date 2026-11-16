@@ -25,21 +25,33 @@ final class WorkspaceModel: ObservableObject {
   private(set) var pendingSecurityLock = false
   @Published var error: String?
   @Published var notice = ""
-  @Published var shielded = false
+  @Published var shielded = false {
+    didSet { if shielded { promptReview = nil } }
+  }
   @Published var inspector = false
-  @Published var promptSelections: [PromptSelection] = []
+  @Published var promptSelections: [PromptBasketItem] = []
+  @Published var promptReview: PromptReview?
   @Published var selectedRanges: [ClosedRange<Int>] = []
   @Published var uploadInProgress = false
   @Published var networkEvents: [String] = []
   var saveTask: Task<Void, Never>?
   var lastActivity = Date()
+  private var textEligibility: [UUID: Bool] = [:]
   var file: VaultFile? { session?.files.first { $0.id == selectedID } }
   var files: [VaultFile] {
     session?.files.sorted { $0.path.localizedStandardCompare($1.path) == .orderedAscending } ?? []
   }
   var workspaceVisible: Bool { session != nil && !shielded }
   var textIsEditable: Bool {
-    file.flatMap { String(data: $0.data, encoding: .utf8) } != nil && (file?.data.count ?? 0) <= 2_000_000
+    guard let file, file.data.count <= 2_000_000 else { return false }
+    return isTextFile(file)
+  }
+  // Files retain their UUID while edits remain UTF-8. Avoid decoding the whole project on each keystroke.
+  func isTextFile(_ file: VaultFile) -> Bool {
+    if let cached = textEligibility[file.id] { return cached }
+    let value = String(data: file.data, encoding: .utf8) != nil
+    textEligibility[file.id] = value
+    return value
   }
 
   init(rootURL: URL? = nil) {
@@ -54,7 +66,9 @@ final class WorkspaceModel: ObservableObject {
   func refresh() { do { projects = try store.list() } catch { self.error = L(error.localizedDescription) } }
   func install(_ value: VaultSession) {
     guard !pendingSecurityLock else { refresh(); return }
-    session = value; openIDs = []; selectedID = nil; promptSelections = []; networkEvents = []
+    textEligibility = [:]
+    session = value; openIDs = []; selectedID = nil; promptSelections = []; promptReview = nil;
+    networkEvents = []
     text = ""; selectedRanges = []; notice = ""; inspector = false
     shielded = !(NSApp?.isActive ?? false); dirty = false; lastActivity = Date()
     if let first = files.first {
@@ -64,7 +78,7 @@ final class WorkspaceModel: ObservableObject {
     refresh()
   }
   func create(name: String, password: String, urls: [URL], remember: Bool) {
-    guard !busy, !pendingSecurityLock else { return }
+    guard promptReview == nil, !busy, !pendingSecurityLock else { return }
     busy = true
     let vaultStore = store
     Task {
@@ -83,7 +97,7 @@ final class WorkspaceModel: ObservableObject {
     }
   }
   func unlock(_ id: UUID, password: String, useDevice: Bool = false) {
-    guard !busy, !pendingSecurityLock else { return }
+    guard promptReview == nil, !busy, !pendingSecurityLock else { return }
     busy = true
     let vaultStore = store
     Task {
@@ -101,7 +115,7 @@ final class WorkspaceModel: ObservableObject {
     }
   }
   func importPackage(url: URL, password: String, localPassword: String) {
-    guard !busy, !pendingSecurityLock else { return }
+    guard promptReview == nil, !busy, !pendingSecurityLock else { return }
     busy = true
     let vaultStore = store
     Task {
@@ -117,7 +131,7 @@ final class WorkspaceModel: ObservableObject {
     }
   }
   func addFiles(_ urls: [URL]) {
-    guard !busy, !pendingSecurityLock, session != nil, save() else { return }
+    guard promptReview == nil, !busy, !pendingSecurityLock, session != nil, save() else { return }
     busy = true
     Task {
       do {
@@ -137,7 +151,7 @@ final class WorkspaceModel: ObservableObject {
     }
   }
   func newFile(path: String) {
-    guard !busy, !pendingSecurityLock, save(), var next = session else { return }
+    guard promptReview == nil, !busy, !pendingSecurityLock, save(), var next = session else { return }
     do {
       try next.add(path: path, data: Data())
       try store.save(next); session = next
@@ -145,14 +159,14 @@ final class WorkspaceModel: ObservableObject {
     } catch { self.error = L(error.localizedDescription) }
   }
   func select(_ id: UUID) {
-    guard !busy, !pendingSecurityLock, id != selectedID, save() else { return }
+    guard promptReview == nil, !busy, !pendingSecurityLock, id != selectedID, save() else { return }
     selectedID = id
     if !openIDs.contains(id) { openIDs.append(id) }
     text = file.flatMap { String(data: $0.data, encoding: .utf8) } ?? ""
     selectedRanges = []; dirty = false
   }
   func edited(_ newText: String) {
-    guard selectedID != nil, newText != text else { return }
+    guard promptReview == nil, selectedID != nil, newText != text else { return }
     text = newText; dirty = true; lastActivity = Date()
     saveTask?.cancel()
     saveTask = Task {
@@ -164,6 +178,7 @@ final class WorkspaceModel: ObservableObject {
     do {
       try next.write(id: id, data: Data(text.utf8))
       try store.save(next); session = next; dirty = false
+      textEligibility[id] = true
       return true
     } catch { self.error = L(error.localizedDescription); return false }
   }
@@ -171,8 +186,10 @@ final class WorkspaceModel: ObservableObject {
     SecureClipboard.clearOwned()
     if busy { requestSecurityLock(); return false }
     securityGeneration &+= 1
+    promptReview = nil
     guard save() else { pendingSecurityLock = true; shielded = true; return false }
     saveTask?.cancel(); saveTask = nil
+    textEligibility = [:]
     session?.clear()
     session = nil; selectedID = nil; openIDs = []; text = ""; promptSelections = []; selectedRanges = []
     networkEvents = []; notice = ""; error = nil; shielded = !(NSApp?.isActive ?? false); inspector = false
@@ -190,7 +207,7 @@ final class WorkspaceModel: ObservableObject {
     if !busy { _ = lock() }
   }
   func beginExport(expectedProjectID: UUID, generation: UInt64) -> VaultSession? {
-    guard !busy, !pendingSecurityLock, securityGeneration == generation,
+    guard promptReview == nil, !busy, !pendingSecurityLock, securityGeneration == generation,
       session?.id == expectedProjectID, save()
     else { return nil }
     busy = true
@@ -204,7 +221,7 @@ final class WorkspaceModel: ObservableObject {
     lastActivity = Date()
   }
   func rememberKey() {
-    guard !busy, !pendingSecurityLock, let session else { return }
+    guard promptReview == nil, !busy, !pendingSecurityLock, let session else { return }
     busy = true
     let key = session.deviceKey; let id = session.id
     Task {
@@ -222,7 +239,7 @@ final class WorkspaceModel: ObservableObject {
     }
   }
   func forgetKey() {
-    guard !busy, !pendingSecurityLock, let id = session?.id else { return }
+    guard promptReview == nil, !busy, !pendingSecurityLock, let id = session?.id else { return }
     busy = true
     Task {
       do {
@@ -233,7 +250,7 @@ final class WorkspaceModel: ObservableObject {
     }
   }
   func uploadSnapshot(to url: URL, password: String) {
-    guard !busy, !pendingSecurityLock, save(), let snapshot = session else { return }
+    guard promptReview == nil, !busy, !pendingSecurityLock, save(), let snapshot = session else { return }
     do {
       guard BrokerClient.uploadsEnabled else { throw NetworkPolicyError.uploadUnavailable }
       _ = try NetworkPolicy.validate(url, allowedHosts: snapshot.allowedHosts)
@@ -260,21 +277,34 @@ final class WorkspaceModel: ObservableObject {
       }
     }
   }
-  func addSelection(wholeFile: Bool = false) {
-    guard !pendingSecurityLock, let file, textIsEditable else { return }
-    let ranges =
-      wholeFile || selectedRanges.isEmpty
-      ? [1...max(1, text.components(separatedBy: "\n").count)] : selectedRanges
-    guard promptSelections.count < 10_000,
-      promptSelections.reduce(0, { $0 + $1.content.utf8.count }) + text.utf8.count
-        <= VaultLimits.maximumProjectBytes,
-      promptSelections.reduce(0, { $0 + max(1, $1.ranges.count) }) + ranges.count <= 10_000
-    else { error = L(ContentError.limitExceeded.localizedDescription); return }
-    promptSelections.append(PromptSelection(path: file.path, content: text, ranges: ranges))
+  func addSelection(wholeFile: Bool = false, fileID: UUID? = nil) {
+    guard promptReview == nil, !busy, !pendingSecurityLock,
+      let target = session?.files.first(where: { $0.id == (fileID ?? selectedID) }),
+      isTextFile(target)
+    else { return }
+    // A caret is not a selected range. Whole-file capture is always explicit.
+    guard wholeFile || !selectedRanges.isEmpty else { return }
+    let ranges = wholeFile ? [] : selectedRanges
+    let item = PromptBasketItem(fileID: target.id, path: target.path, ranges: ranges)
     inspector = true
+    if promptSelections.contains(where: { $0.fileID == item.fileID && $0.ranges == item.ranges }) { return }
+    guard promptSelections.count < 10_000,
+      promptSelections.reduce(0, { $0 + max(1, $1.ranges.count) }) + max(1, ranges.count) <= 10_000
+    else { error = L(ContentError.limitExceeded.localizedDescription); return }
+    promptSelections.append(item)
+  }
+
+  func beginPromptReview() {
+    guard promptReview == nil, !busy, !pendingSecurityLock, !shielded,
+      !promptSelections.isEmpty, save(), let session
+    else { return }
+    let selectedFiles = Set(promptSelections.map(\.fileID))
+    promptReview = PromptReview(
+      items: promptSelections,
+      files: session.files.filter { selectedFiles.contains($0.id) }, allPaths: session.files.map(\.path))
   }
   func setHosts(_ hosts: [String]) {
-    guard !busy, !pendingSecurityLock, save(), var next = session else { return }
+    guard promptReview == nil, !busy, !pendingSecurityLock, save(), var next = session else { return }
     do {
       guard hosts.count <= 64 else { throw NetworkPolicyError.blockedHost }
       let normalized = try hosts.map { try NetworkPolicy.canonicalHost($0) }

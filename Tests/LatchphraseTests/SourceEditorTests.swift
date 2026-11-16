@@ -5,6 +5,21 @@ import XCTest
 
 final class SourceEditorTests: XCTestCase {
   @MainActor
+  func testReadOnlyPreviewRejectsPasteAndCut() async throws {
+    _ = NSApplication.shared
+    let board = NSPasteboard(name: .init("LatchphraseTests.\(UUID().uuidString)"))
+    defer { board.clearContents() }
+    board.setString("replacement", forType: .string)
+    let view = PrivateTextView()
+    view.string = "Frozen preview"
+    view.isEditable = false
+    view.setSelectedRange(NSRange(location: 0, length: 6))
+    XCTAssertFalse(view.insertPlainText(from: board))
+    view.cut(nil)
+    XCTAssertEqual(view.string, "Frozen preview")
+  }
+
+  @MainActor
   func testPlainTextPasteReplacesSelectionWithUnicodeAndNewlines() async throws {
     _ = NSApplication.shared
     let board = NSPasteboard(name: .init("LatchphraseTests.\(UUID().uuidString)"))

@@ -4,6 +4,8 @@ import SwiftUI
 struct SourceEditor: NSViewRepresentable {
   var text: String
   var path: String
+  var readOnly = false
+  var showsLineNumbers = true
   var onChange: (String) -> Void
   var onSelection: ([ClosedRange<Int>]) -> Void
 
@@ -26,7 +28,9 @@ struct SourceEditor: NSViewRepresentable {
     view.isAutomaticLinkDetectionEnabled = false
     view.isAutomaticDataDetectionEnabled = false
     view.smartInsertDeleteEnabled = false
-    view.allowsUndo = true
+    view.allowsUndo = !readOnly
+    view.isEditable = !readOnly
+    view.layoutManager?.allowsNonContiguousLayout = true
     view.isVerticallyResizable = true
     view.isHorizontallyResizable = false
     view.autoresizingMask = [.width]
@@ -37,12 +41,14 @@ struct SourceEditor: NSViewRepresentable {
     view.textColor = .textColor
     view.delegate = context.coordinator
     view.string = text
-    view.setAccessibilityLabel(L("Source editor"))
+    view.setAccessibilityLabel(readOnly ? L("Prompt preview") : L("Source editor"))
     scroll.documentView = view
     scroll.hasVerticalScroller = true
-    scroll.verticalRulerView = LineNumberRuler(textView: view, scrollView: scroll)
-    scroll.hasVerticalRuler = true
-    scroll.rulersVisible = true
+    if showsLineNumbers {
+      scroll.verticalRulerView = LineNumberRuler(textView: view, scrollView: scroll)
+      scroll.hasVerticalRuler = true
+      scroll.rulersVisible = true
+    }
     scroll.autohidesScrollers = true
     context.coordinator.highlight(view)
     return scroll
@@ -101,7 +107,7 @@ struct SourceEditor: NSViewRepresentable {
           .font: NSFont.monospacedSystemFont(ofSize: 13, weight: .regular),
           .foregroundColor: NSColor.textColor,
         ], range: whole)
-      if storage.length < 500_000 {
+      if !parent.readOnly && storage.length < 500_000 {
         let ext = (parent.path as NSString).pathExtension.lowercased()
         let isMarkdown = ["md", "markdown"].contains(ext)
         let patterns: [(String, NSColor)] =
@@ -155,7 +161,7 @@ final class PrivateTextView: NSTextView {
 
   @discardableResult
   func insertPlainText(from pasteboard: NSPasteboard) -> Bool {
-    guard let value = pasteboard.string(forType: .string) else { return false }
+    guard isEditable, let value = pasteboard.string(forType: .string) else { return false }
     insertText(value, replacementRange: selectedRange())
     return true
   }
@@ -167,7 +173,7 @@ final class PrivateTextView: NSTextView {
     let selection = selectedRanges.map { source.substring(with: $0.rangeValue) }.joined(separator: "\n")
     return SecureClipboard.copy(selection)
   }
-  override func cut(_ sender: Any?) { if copySelection() { delete(sender) } }
+  override func cut(_ sender: Any?) { if isEditable && copySelection() { delete(sender) } }
   override func readSelection(from pboard: NSPasteboard, type: NSPasteboard.PasteboardType) -> Bool {
     guard type == .string else { return false }
     return insertPlainText(from: pboard)

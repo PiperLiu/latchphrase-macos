@@ -13,7 +13,7 @@ public struct PromptSelection: Sendable, Equatable {
   }
 }
 
-public struct PromptOptions: Sendable, Equatable {
+public struct PromptOptions: Sendable, Hashable {
   public var includeTree: Bool
   public var treeDepth: Int
   public var relatedFilesOnly: Bool
@@ -46,6 +46,7 @@ public enum PromptComposer {
     var rangeCount = 0
     // Validate before constructing any output; repeated snapshots count toward the budget.
     for selection in selections {
+      try Task.checkCancellation()
       _ = try FileImporter.safePath(selection.path)
       let count = selection.content.utf8.count
       guard count <= ImportLimits.default.maximumFileBytes,
@@ -72,6 +73,7 @@ public enum PromptComposer {
       try append("Project tree\n" + fenced(contents, language: "text"))
     }
     for selection in selections {
+      try Task.checkCancellation()
       let lines = 1 + selection.content.utf8.reduce(0) { $0 + ($1 == 10 ? 1 : 0) }
       let ranges = selection.ranges.isEmpty ? [1...lines] : selection.ranges
       guard ranges.allSatisfy({ $0.lowerBound >= 1 && $0.upperBound <= lines }) else {

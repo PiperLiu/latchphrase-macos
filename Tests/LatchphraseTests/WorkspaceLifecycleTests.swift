@@ -1,3 +1,4 @@
+import ContentTools
 import Foundation
 import VaultCore
 import XCTest
@@ -160,14 +161,67 @@ final class WorkspaceLifecycleTests: XCTestCase {
   }
 
   @MainActor
-  func testSnapshotAdmissionRejectsAggregatePlaintextBudget() async throws {
+  func testBasketRejectsTooManyReferencesAndDeduplicatesExactSelections() async throws {
     let (model, root) = try makeModel()
     defer { try? FileManager.default.removeItem(at: root) }
-    let snapshot = String(repeating: "x", count: 1024 * 1024)
-    model.promptSelections = (0..<128).map { _ in .init(path: "notes.md", content: snapshot) }
     model.addSelection(wholeFile: true)
-    XCTAssertEqual(model.promptSelections.count, 128)
+    model.addSelection(wholeFile: true)
+    XCTAssertEqual(model.promptSelections.count, 1)
+    let id = try XCTUnwrap(model.selectedID)
+    model.promptSelections = (0..<10_000).map { _ in .init(fileID: id, path: "notes.md", ranges: [1...1]) }
+    model.addSelection(wholeFile: true)
+    XCTAssertEqual(model.promptSelections.count, 10_000)
     XCTAssertNotNil(model.error)
+    XCTAssertTrue(model.lock())
+  }
+
+  @MainActor
+  func testReviewReadsLatestUnsavedContentAndBlocksEditsUntilBack() async throws {
+    let (model, root) = try makeModel()
+    defer { try? FileManager.default.removeItem(at: root) }
+    model.shielded = false
+    model.addSelection(wholeFile: true)
+    model.edited("Latest synthetic note\nAn added line")
+    model.beginPromptReview()
+    let review = try XCTUnwrap(model.promptReview)
+    let selections = try review.resolve()
+    XCTAssertEqual(selections.first?.content, "Latest synthetic note\nAn added line")
+    XCTAssertEqual(selections.first?.ranges, [])
+    XCTAssertFalse(model.dirty)
+    model.edited("Must not change during review")
+    model.newFile(path: "blocked.txt")
+    XCTAssertEqual(model.text, "Latest synthetic note\nAn added line")
+    XCTAssertEqual(model.files.count, 1)
+    let output = try PromptComposer.compose(selections: selections, allPaths: review.allPaths)
+    let envelope = try ChatEnvelope.seal(output, mode: .includedKey)
+    XCTAssertEqual(try ChatEnvelope.open(payload: envelope.payload, secret: envelope.secret), output)
+    XCTAssertTrue(output.contains("An added line"))
+    XCTAssertFalse(output.contains("Original note"))
+    model.promptReview = nil
+    model.edited("Changed after Back")
+    XCTAssertEqual(try review.resolve().first?.content, "Latest synthetic note\nAn added line")
+    model.beginPromptReview()
+    XCTAssertEqual(try model.promptReview?.resolve().first?.content, "Changed after Back")
+    model.shielded = true
+    XCTAssertNil(model.promptReview)
+    XCTAssertEqual(model.promptSelections.count, 1)
+    XCTAssertTrue(model.lock())
+    XCTAssertTrue(model.promptSelections.isEmpty)
+  }
+
+  @MainActor
+  func testNoSelectedLinesDoesNotSilentlySelectWholeFileAndInvalidRangesFail() async throws {
+    let (model, root) = try makeModel()
+    defer { try? FileManager.default.removeItem(at: root) }
+    model.shielded = false
+    model.addSelection()
+    XCTAssertTrue(model.promptSelections.isEmpty)
+    model.edited("first\nsecond\nthird")
+    model.selectedRanges = [2...3]
+    model.addSelection()
+    model.edited("shortened")
+    model.beginPromptReview()
+    XCTAssertThrowsError(try XCTUnwrap(model.promptReview).resolve())
     XCTAssertTrue(model.lock())
   }
 

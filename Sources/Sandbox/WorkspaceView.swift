@@ -34,7 +34,7 @@ struct WorkspaceView: View {
           Text(L("Return to Latchphrase to continue.")).foregroundStyle(.secondary)
         }.frame(maxWidth: .infinity, maxHeight: .infinity)
       } else if model.session != nil {
-        workbench
+        workbench.disabled(model.promptReview != nil)
       } else {
         library
       }
@@ -63,6 +63,9 @@ struct WorkspaceView: View {
         mode: value.mode, model: model, urls: value.urls, projectID: value.projectID,
         packageURL: value.packageURL)
     }
+    .sheet(item: $model.promptReview) { snapshot in
+      PromptReviewSheet(model: model, snapshot: snapshot)
+    }
     .alert(
       L("Unable to complete action"),
       isPresented: Binding(get: { model.error != nil }, set: { if !$0 { model.error = nil } })
@@ -89,7 +92,7 @@ struct WorkspaceView: View {
           if model.lock() { search = "" }
         } label: {
           Label(L("Project library"), systemImage: "square.grid.2x2")
-        }.help(L("Project library")).disabled(model.busy)
+        }.help(L("Project library")).disabled(model.busy || model.promptReview != nil)
       }
     }
     ToolbarItem(placement: .principal) {
@@ -108,19 +111,19 @@ struct WorkspaceView: View {
           openPanel()
         } label: {
           Label(L("Import"), systemImage: "square.and.arrow.down")
-        }.help(L("Import files, folders or ZIP archives")).disabled(model.busy)
+        }.help(L("Import files, folders or ZIP archives")).disabled(model.busy || model.promptReview != nil)
         Button {
           sheet = SheetRequest(mode: model.workspaceVisible ? .newFile : .create)
         } label: {
           Label(model.workspaceVisible ? L("New file") : L("New project"), systemImage: "plus")
         }.help(model.workspaceVisible ? L("New file") : L("New project"))
-          .keyboardShortcut("n").disabled(model.busy)
+          .keyboardShortcut("n").disabled(model.busy || model.promptReview != nil)
         if model.workspaceVisible {
           Button {
             sheet = SheetRequest(mode: .exportPackage)
           } label: {
             Label(L("Export project"), systemImage: "square.and.arrow.up")
-          }.help(L("Export project")).disabled(model.busy)
+          }.help(L("Export project")).disabled(model.busy || model.promptReview != nil)
         }
       }
     }
@@ -137,8 +140,8 @@ struct WorkspaceView: View {
       ToolbarSpacer(.fixed, placement: .primaryAction)
       ToolbarItem(placement: .primaryAction) {
         Toggle(isOn: $model.inspector) {
-          Label(L("Prompt composer"), systemImage: "sidebar.right")
-        }.toggleStyle(.button).help(L("Prompt composer"))
+          Label(L("Multi-select"), systemImage: "checklist")
+        }.toggleStyle(.button).help(L("Multi-select"))
       }
     }
   }
@@ -259,13 +262,14 @@ struct WorkspaceView: View {
                 Text(L("Source")).tag(false); Text(L("Preview")).tag(true)
               }.pickerStyle(.segmented).labelsHidden().frame(width: 140)
             }
-            if model.textIsEditable {
+            if model.textIsEditable && model.inspector {
               Button {
                 model.addSelection()
               } label: {
-                Label(L("Add selection"), systemImage: "text.badge.plus")
-              }.labelStyle(.iconOnly).buttonStyle(.borderless).font(.system(size: 13))
-                .help(L("Add selection")).accessibilityLabel(L("Add selection"))
+                Label(L("Add lines"), systemImage: "text.badge.plus")
+              }.buttonStyle(.borderless).font(.system(size: 12))
+                .disabled(model.selectedRanges.isEmpty)
+                .help(L("Add lines")).accessibilityLabel(L("Add lines"))
             }
           }.controlSize(.small).padding(.horizontal, 14).frame(height: 32)
           Divider()
@@ -294,7 +298,8 @@ struct WorkspaceView: View {
           Image(systemName: "plus").font(.system(size: 12))
         }
         .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
-        .help(L("Add files")).accessibilityLabel(L("Add files")).disabled(model.busy)
+        .help(L("Add files")).accessibilityLabel(L("Add files")).disabled(
+          model.busy || model.promptReview != nil)
       }.foregroundStyle(.secondary).padding(.horizontal, 14).frame(height: 38)
       if !model.files.isEmpty {
         HStack(spacing: 6) {
@@ -357,7 +362,7 @@ struct WorkspaceView: View {
           .buttonStyle(.borderedProminent)
           Button(action: openPanel) { Label(L("Import…"), systemImage: "square.and.arrow.down") }
             .buttonStyle(.bordered)
-        }.controlSize(.large).disabled(model.busy)
+        }.controlSize(.large).disabled(model.busy || model.promptReview != nil)
         Text(L("You can also drop a folder, file or ZIP here."))
           .font(.system(size: 11)).foregroundStyle(.secondary)
       }
@@ -428,10 +433,14 @@ struct WorkspaceView: View {
     }
   }
   var tree: [FileNode] {
-    FileNode.build(model.files.filter { search.isEmpty || $0.path.localizedCaseInsensitiveContains(search) })
+    let files = model.files.filter { search.isEmpty || $0.path.localizedCaseInsensitiveContains(search) }
+    let textIDs = Set(files.filter { model.isTextFile($0) }.map(\.id))
+    return FileNode.build(files, textIDs: textIDs)
   }
   func openPanel() {
-    guard !model.busy, !model.pendingSecurityLock, !filePanel.isPresented else { return }
+    guard model.promptReview == nil, !model.busy, !model.pendingSecurityLock, !filePanel.isPresented else {
+      return
+    }
     let generation = model.securityGeneration
     let projectID = model.session?.id
     let panel = NSOpenPanel(); panel.canChooseDirectories = true; panel.canChooseFiles = true;
@@ -450,7 +459,7 @@ struct WorkspaceView: View {
     }
   }
   func route(_ urls: [URL]) {
-    guard !urls.isEmpty, !model.busy, !model.pendingSecurityLock else { return }
+    guard model.promptReview == nil, !urls.isEmpty, !model.busy, !model.pendingSecurityLock else { return }
     if let url = urls.first, url.pathExtension == "latchpkg" {
       guard model.lock() else { return }; sheet = SheetRequest(mode: .importPackage, packageURL: url)
     } else if model.session != nil {
@@ -460,7 +469,9 @@ struct WorkspaceView: View {
     }
   }
   func drop(_ providers: [NSItemProvider]) -> Bool {
-    guard !model.busy, !model.pendingSecurityLock, providers.count <= VaultLimits.maximumFiles else {
+    guard model.promptReview == nil, !model.busy, !model.pendingSecurityLock,
+      providers.count <= VaultLimits.maximumFiles
+    else {
       return false
     }
     let generation = model.securityGeneration; let projectID = model.session?.id
@@ -482,8 +493,9 @@ struct FileNode: Identifiable {
   let id: String
   let name: String
   let fileID: UUID?
+  var isText = false
   var children: [FileNode]
-  static func build(_ files: [VaultFile], prefix: String = "") -> [FileNode] {
+  static func build(_ files: [VaultFile], textIDs: Set<UUID>, prefix: String = "") -> [FileNode] {
     var result: [FileNode] = []
     let relevant = files.filter { $0.path.hasPrefix(prefix) }
     let groups = Dictionary(grouping: relevant) {
@@ -492,10 +504,15 @@ struct FileNode: Identifiable {
     for name in groups.keys.sorted(by: { $0.localizedStandardCompare($1) == .orderedAscending }) {
       let path = prefix + name
       if let file = groups[name]?.first(where: { $0.path == path }) {
-        result.append(FileNode(id: path, name: name, fileID: file.id, children: []))
+        result.append(
+          FileNode(
+            id: path, name: name, fileID: file.id, isText: textIDs.contains(file.id),
+            children: []))
       } else {
         result.append(
-          FileNode(id: path, name: name, fileID: nil, children: build(groups[name] ?? [], prefix: path + "/"))
+          FileNode(
+            id: path, name: name, fileID: nil,
+            children: build(groups[name] ?? [], textIDs: textIDs, prefix: path + "/"))
         )
       }
     }
@@ -508,24 +525,35 @@ struct FileTree: View {
   var body: some View {
     ForEach(nodes) { node in
       if let id = node.fileID {
-        Button {
-          model.select(id)
-        } label: {
-          Label(node.name, systemImage: fileSymbol(node.name)).font(.system(size: 12))
-            .lineLimit(1).truncationMode(.middle).frame(maxWidth: .infinity, alignment: .leading).padding(
-              .horizontal, 8
-            ).padding(
-              .vertical, 5
-            )
-            .background(
-              model.selectedID == id ? Color.accentColor.opacity(0.16) : Color.clear,
-              in: RoundedRectangle(cornerRadius: 5))
-        }.buttonStyle(.plain).help(node.name)
-          .contextMenu {
-            Button(L("Add entire file to prompt")) {
-              model.select(id); model.addSelection(wholeFile: true)
+        HStack(spacing: 2) {
+          Button {
+            model.select(id)
+          } label: {
+            Label(node.name, systemImage: fileSymbol(node.name)).font(.system(size: 12))
+              .lineLimit(1).truncationMode(.middle).frame(maxWidth: .infinity, alignment: .leading).padding(
+                .horizontal, 8
+              ).padding(
+                .vertical, 5
+              )
+              .background(
+                model.selectedID == id ? Color.accentColor.opacity(0.16) : Color.clear,
+                in: RoundedRectangle(cornerRadius: 5))
+          }.buttonStyle(.plain).help(node.name)
+            .contextMenu {
+              Button(L("Add entire file to prompt")) {
+                model.addSelection(wholeFile: true, fileID: id)
+              }.disabled(!node.isText)
             }
+          if model.inspector, node.isText {
+            Button {
+              model.addSelection(wholeFile: true, fileID: id)
+            } label: {
+              Image(systemName: "plus.circle").frame(width: 22, height: 22).contentShape(Rectangle())
+            }.buttonStyle(.plain).foregroundStyle(.secondary)
+              .help(L("Add entire file to prompt")).accessibilityLabel(
+                L("Add entire file to prompt") + ": " + node.name)
           }
+        }
       } else {
         DisclosureGroup {
           FileTree(nodes: node.children, model: model)

@@ -70,7 +70,9 @@ struct LatchphraseApp: App {
       CommandGroup(after: .pasteboard) {
         Button(L("Add selection to prompt")) { model.addSelection() }.keyboardShortcut(
           "p", modifiers: [.command, .shift]
-        ).disabled(!model.workspaceVisible || !model.textIsEditable)
+        ).disabled(
+          !model.workspaceVisible || !model.inspector || !model.textIsEditable || model.selectedRanges.isEmpty
+            || model.promptReview != nil)
       }
       CommandGroup(replacing: .newItem) {}
     }

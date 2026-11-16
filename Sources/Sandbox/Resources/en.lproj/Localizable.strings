@@ -232,3 +232,24 @@
 "A source file was moved or deleted. Select the file or folder again." = "A source file was moved or deleted. Select the file or folder again.";
 
 "A source file changed during import. Wait for changes or syncing to finish, then retry." = "A source file changed during import. Wait for changes or syncing to finish, then retry.";
+"Selection list" = "Selection list";
+"End multi-select" = "End multi-select";
+"Select lines and choose Add lines, or add an entire file with its + button." = "Select lines and choose Add lines, or add an entire file with its + button.";
+"Entire file" = "Entire file";
+"Next reads the latest file contents. Line selections follow line numbers, so check them after editing." = "Next reads the latest file contents. Line selections follow line numbers, so check them after editing.";
+"Next…" = "Next…";
+"Review & copy" = "Review & copy";
+"Contents are fixed for this review. Go back to edit or change your selection." = "Contents are fixed for this review. Go back to edit or change your selection.";
+"Token counts are approximate and vary by model and language." = "Token counts are approximate and vary by model and language.";
+"%d characters · ≈ %d tokens" = "%d characters · ≈ %d tokens";
+"Page %d of %d" = "Page %d of %d";
+"Previous page" = "Previous page";
+"Next page" = "Next page";
+"The preview is paged for large selections. Copy includes every page." = "The preview is paged for large selections. Copy includes every page.";
+"Preparing preview…" = "Preparing preview…";
+"Back" = "Back";
+"Multi-select" = "Multi-select";
+"Add lines" = "Add lines";
+"Prompt preview" = "Prompt preview";
+"A selected file or line range is no longer available. Remove it from the list and select it again." = "A selected file or line range is no longer available. Remove it from the list and select it again.";
+"The message asks the recipient not to echo decoded text unless you explicitly request it. This is an instruction, not a guarantee; the recipient and its tools may still expose content." = "The message asks the recipient not to echo decoded text unless you explicitly request it. This is an instruction, not a guarantee; the recipient and its tools may still expose content.";
