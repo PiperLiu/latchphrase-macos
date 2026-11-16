@@ -14,3 +14,27 @@ work/
 dist/
 __pycache__/
 *.pyc
+
+# Local environment files (including variants and backups).
+.env
+.env.*
+
+# Private keys, certificates, provisioning profiles, and Keychain exports.
+*.key
+*.pem
+*.p8
+*.p12
+*.pfx
+*.cer
+*.crt
+*.der
+*.p7b
+*.p7c
+*.mobileprovision
+*.provisionprofile
+*.keychain
+*.keychain-db
+id_rsa
+id_dsa
+id_ecdsa
+id_ed25519

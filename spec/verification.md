@@ -1,3 +1,9 @@
+# Repository privacy hygiene verification
+
+Date: 2026-11-16. Added ignore coverage for local environment files, private keys, certificates/signing exports, provisioning profiles and Keychain databases. `git check-ignore --no-index` confirmed 26 sensitive path examples (including nested paths) are excluded and four ordinary source/document paths remain eligible. `git ls-files -ci --exclude-standard` returned no tracked files; `make lint` and `git diff --check` passed. This configuration/documentation-only change does not alter the app or rewrite commit identities/history; runtime tests and packaging were not repeated.
+
+---
+
 # Interface refinement verification
 
 Date: 2026-11-15. Baseline: `57d729b`. This presentation pass retains the audited storage, key-management and network boundary.

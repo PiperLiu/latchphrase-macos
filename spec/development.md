@@ -41,3 +41,7 @@ Do not loosen App Sandbox, enable debugging entitlements, disable library valida
 ## Manual acceptance
 
 Open the signed app and exercise creation, drag/drop import, text edit and encrypted read-back after lock, password failure recovery, export/import with a distinct password, image/audio viewing, multi-range context copy, chat packet preparation, language switch, background privacy cover, and explicit locking. Inspect the container using synthetic secret markers to confirm application-owned persistent files contain no marker or original filename. A successful screenshot does not verify persistence or network restrictions. A successful unit suite does not constitute an independent cryptographic audit.
+
+## Repository privacy hygiene
+
+Git ignore rules exclude `.env` and its dot-suffixed variants, private-key files, certificate/signing exports, provisioning profiles, Keychain databases, and common SSH private-key filenames at any directory depth. Environment examples are also ignored by default; document non-secret configuration in tracked documentation instead. These rules complement the existing exclusions for vault packages, build outputs, logs and local work directories. They prevent ordinary accidental additions, but do not remove tracked files or historical metadata, inspect file contents, or prevent `git add --force`. Review the staged diff before every commit.
