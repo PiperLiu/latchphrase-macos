@@ -25,3 +25,5 @@ Markdown is a native block/inline subset. Hyperlinks are rendered without openin
 The refined workbench has a plain compact project title, grouped toolbar actions, bounded navigator/inspector widths, direct empty-project actions and persistent sheet labels. Preferences provide an app-only System/Light/Dark appearance override; English/Simplified Chinese remain supported. These presentation choices preserve the encrypted storage, disclosure and session-lifecycle contracts. See `design.md`.
 
 The app icon uses three optical artwork tiers with ten native macOS representations, including simplified 16-point and 32-point variants. Native asset compilation and bundle checks run during packaging; see `icon.md`.
+
+A shared Xcode project supports Command-R for the complete signed app via the existing packaging pipeline; see `development.md`.

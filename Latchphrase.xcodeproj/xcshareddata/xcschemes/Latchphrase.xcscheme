@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Scheme LastUpgradeVersion="2600" version="1.3">
+  <BuildAction parallelizeBuildables="NO" buildImplicitDependencies="YES">
+    <BuildActionEntries>
+      <BuildActionEntry buildForTesting="NO" buildForRunning="YES" buildForProfiling="YES" buildForArchiving="NO" buildForAnalyzing="YES">
+        <BuildableReference BuildableIdentifier="primary" BlueprintIdentifier="A00000000000000000000003" BuildableName="Latchphrase" BlueprintName="Latchphrase" ReferencedContainer="container:Latchphrase.xcodeproj"/>
+      </BuildActionEntry>
+    </BuildActionEntries>
+  </BuildAction>
+  <LaunchAction buildConfiguration="Debug" selectedDebuggerIdentifier="" selectedLauncherIdentifier="Xcode.IDEFoundation.Launcher.PosixSpawn" launchStyle="0" useCustomWorkingDirectory="NO" ignoresPersistentStateOnLaunch="YES" debugDocumentVersioning="NO" allowLocationSimulation="NO">
+    <MacroExpansion><BuildableReference BuildableIdentifier="primary" BlueprintIdentifier="A00000000000000000000003" BuildableName="Latchphrase" BlueprintName="Latchphrase" ReferencedContainer="container:Latchphrase.xcodeproj"/></MacroExpansion>
+    <PathRunnable runnableDebuggingMode="0" FilePath="/usr/bin/open"/>
+    <CommandLineArguments><CommandLineArgument argument="&quot;$(PROJECT_DIR)/dist/Latchphrase.app&quot;" isEnabled="YES"/></CommandLineArguments>
+  </LaunchAction>
+  <ProfileAction buildConfiguration="Release" shouldUseLaunchSchemeArgsEnv="YES" useCustomWorkingDirectory="NO" debugDocumentVersioning="NO">
+    <MacroExpansion><BuildableReference BuildableIdentifier="primary" BlueprintIdentifier="A00000000000000000000003" BuildableName="Latchphrase" BlueprintName="Latchphrase" ReferencedContainer="container:Latchphrase.xcodeproj"/></MacroExpansion>
+    <PathRunnable runnableDebuggingMode="0" FilePath="/usr/bin/open"/>
+    <CommandLineArguments><CommandLineArgument argument="&quot;$(PROJECT_DIR)/dist/Latchphrase.app&quot;" isEnabled="YES"/></CommandLineArguments>
+  </ProfileAction>
+  <AnalyzeAction buildConfiguration="Debug"/>
+</Scheme>

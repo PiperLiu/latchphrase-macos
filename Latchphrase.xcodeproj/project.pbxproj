@@ -1,0 +1,23 @@
+// !$*UTF8*$!
+{
+ archiveVersion = 1;
+ classes = {};
+ objectVersion = 56;
+ objects = {
+  A00000000000000000000001 = {isa = PBXProject; attributes = {LastUpgradeCheck = 2600;}; buildConfigurationList = A00000000000000000000004; compatibilityVersion = "Xcode 14.0"; developmentRegion = en; hasScannedForEncodings = 0; knownRegions = (en, "zh-Hans", Base); mainGroup = A00000000000000000000002; projectDirPath = ""; projectRoot = ""; targets = (A00000000000000000000003);};
+  A00000000000000000000002 = {isa = PBXGroup; children = (A00000000000000000000010, A00000000000000000000011, A00000000000000000000012, A00000000000000000000013, A00000000000000000000014); sourceTree = "<group>";};
+  A00000000000000000000003 = {isa = PBXLegacyTarget; buildArgumentsString = "Scripts/xcode-build.sh"; buildConfigurationList = A00000000000000000000005; buildPhases = (); buildToolPath = /bin/bash; buildWorkingDirectory = "$(PROJECT_DIR)"; dependencies = (); name = Latchphrase; passBuildSettingsInEnvironment = 1; productName = Latchphrase;};
+  A00000000000000000000004 = {isa = XCConfigurationList; buildConfigurations = (A00000000000000000000006, A00000000000000000000007); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release;};
+  A00000000000000000000005 = {isa = XCConfigurationList; buildConfigurations = (A00000000000000000000008, A00000000000000000000009); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release;};
+  A00000000000000000000006 = {isa = XCBuildConfiguration; buildSettings = {MACOSX_DEPLOYMENT_TARGET = 26.0; SDKROOT = macosx;}; name = Debug;};
+  A00000000000000000000007 = {isa = XCBuildConfiguration; buildSettings = {MACOSX_DEPLOYMENT_TARGET = 26.0; SDKROOT = macosx;}; name = Release;};
+  A00000000000000000000008 = {isa = XCBuildConfiguration; buildSettings = {}; name = Debug;};
+  A00000000000000000000009 = {isa = XCBuildConfiguration; buildSettings = {}; name = Release;};
+  A00000000000000000000010 = {isa = PBXFileReference; lastKnownFileType = folder; path = Sources; sourceTree = "<group>";};
+  A00000000000000000000011 = {isa = PBXFileReference; lastKnownFileType = folder; path = Tests; sourceTree = "<group>";};
+  A00000000000000000000012 = {isa = PBXFileReference; lastKnownFileType = folder; path = Scripts; sourceTree = "<group>";};
+  A00000000000000000000013 = {isa = PBXFileReference; lastKnownFileType = folder; path = spec; sourceTree = "<group>";};
+  A00000000000000000000014 = {isa = PBXFileReference; lastKnownFileType = text; path = README.md; sourceTree = "<group>";};
+ };
+ rootObject = A00000000000000000000001;
+}

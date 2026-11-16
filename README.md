@@ -52,3 +52,9 @@ This first release is bounded to 32 MiB per file and 128 MiB of project plaintex
 ## License
 
 MIT. Vendored Argon2 retains its upstream CC0 / Apache-2.0 terms; see [third-party notices](THIRD_PARTY_NOTICES.md).
+
+## Run from Xcode
+
+Open `Latchphrase.xcodeproj`, select the shared **Latchphrase** scheme and **My Mac**, then press Command-R. This builds, packages, verifies and launches `dist/Latchphrase.app`. Open this project rather than `Package.swift` for the application run workflow. Debug builds run without an attached debugger to preserve the signed security boundary. Module tests remain available through `make test` or the Swift package.
+
+The scheme uses macOS Launch Services. Xcode may show “Finished running open” while Latchphrase runs independently. Quit Latchphrase with Command-Q before rerunning to load a fresh build; Xcode Stop does not stop the app.

@@ -1,3 +1,11 @@
+# Xcode run-entry verification
+
+Date: 2026-11-16. Added a shared external-build project reusing the signed packaging pipeline. `xcodebuild -project Latchphrase.xcodeproj -scheme Latchphrase -configuration Debug build` passed. Actual Command-R exposed an unresolved PathRunnable build-variable path; the final scheme uses the system open executable and expanded command arguments. Repeating Command-R built successfully and the launcher exited zero. The packaged app was confirmed running. Automated AX inspection of its window timed out, so visible-window presentation was not verified in this pass; an already-running packaged app was reused by Launch Services. Quit the app before rerunning for a fresh process.
+
+`make format check` passed all 92 tests. The Xcode-built bundle passed strict signatures, icon checks and all three packaged sandbox/storage probes. No entitlements were widened. Xcode per-user workspace state and observed versioned plugin caches are ignored; shared configuration contains no user home paths. This project provides Build/Run, not debugger attachment, Archive or Test actions.
+
+---
+
 # Size-aware icon verification
 
 Date: 2026-11-16. The approved sage/silver safe replaces the previous generated vector icon. Three tracked artwork masters produce ten macOS icon renditions. `make format`, `make validate` and packaged `make probe` passed: **92 tests, zero failures** (76 XCTest and 16 Swift Testing). Both signed processes retain their previous offline local-build boundary. Release warnings-as-errors, localization parity, strict signatures and Hardened Runtime checks passed.
