@@ -31,3 +31,5 @@ A shared Xcode project supports Command-R for the complete signed app via the ex
 Import and export use asynchronous window-attached system panels with cancellation and stale-callback protection. Importing into an empty project opens the first imported file after persistence succeeds. See `content.md`.
 
 Project forms provide field-level red text/borders, error icons and accessible corrective messages after editing or blur; password requirements are unchanged. See `design.md`.
+
+Import failures distinguish confirmed cloud placeholders, permission denial, moved/missing sources and changes during reading. A folder containing any unavailable file is rejected as a whole, with originals untouched.

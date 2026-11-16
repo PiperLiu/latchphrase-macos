@@ -6,7 +6,6 @@
 "A file path is unsafe or contains a symbolic link." = "文件路径不安全，或包含符号链接。";
 "A less readable message in transit." = "让发送的消息不那么容易直接读懂。";
 "A selected line range is outside its document." = "选中的行范围超出了文档内容。";
-"A source file could not be read. Download cloud files before importing." = "无法读取源文件。请先下载云端文件，再进行导入。";
 "Activity lists Latchphrase uploads, not system-wide network traffic." = "活动记录仅显示 Latchphrase 的上传，不代表整个系统的网络流量。";
 "Add" = "添加";
 "Add entire file to prompt" = "将整个文件加入提示词";
@@ -223,3 +222,13 @@
 "Passwords do not match." = "两次输入的密码不一致。";
 
 "Complete the required fields to continue." = "请完成必填项并修正错误后继续。";
+
+"A source file could not be read. Check that it opens in Finder, then retry." = "无法读取源文件。请确认它能在访达中打开后重试。";
+
+"Some selected files are cloud placeholders. Download the entire folder in Finder before importing." = "所选内容中有文件尚未下载到本机。请先在访达中下载整个文件夹，再导入。";
+
+"Access to a source file was denied. Check its permissions and select the file or folder again." = "没有读取源文件的权限。请检查访问权限，并重新选择文件或文件夹。";
+
+"A source file was moved or deleted. Select the file or folder again." = "源文件已移动或删除。请重新选择文件或文件夹。";
+
+"A source file changed during import. Wait for changes or syncing to finish, then retry." = "导入期间源文件发生了变化。请等待编辑或同步完成后重试。";

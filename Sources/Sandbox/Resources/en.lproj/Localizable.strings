@@ -6,7 +6,6 @@
 "A file path is unsafe or contains a symbolic link." = "A file path is unsafe or contains a symbolic link.";
 "A less readable message in transit." = "A less readable message in transit.";
 "A selected line range is outside its document." = "A selected line range is outside its document.";
-"A source file could not be read. Download cloud files before importing." = "A source file could not be read. Download cloud files before importing.";
 "Activity lists Latchphrase uploads, not system-wide network traffic." = "Activity lists Latchphrase uploads, not system-wide network traffic.";
 "Add" = "Add";
 "Add entire file to prompt" = "Add entire file to prompt";
@@ -223,3 +222,13 @@
 "Passwords do not match." = "Passwords do not match.";
 
 "Complete the required fields to continue." = "Complete the required fields to continue.";
+
+"A source file could not be read. Check that it opens in Finder, then retry." = "A source file could not be read. Check that it opens in Finder, then retry.";
+
+"Some selected files are cloud placeholders. Download the entire folder in Finder before importing." = "Some selected files are cloud placeholders. Download the entire folder in Finder before importing.";
+
+"Access to a source file was denied. Check its permissions and select the file or folder again." = "Access to a source file was denied. Check its permissions and select the file or folder again.";
+
+"A source file was moved or deleted. Select the file or folder again." = "A source file was moved or deleted. Select the file or folder again.";
+
+"A source file changed during import. Wait for changes or syncing to finish, then retry." = "A source file changed during import. Wait for changes or syncing to finish, then retry.";

@@ -6,6 +6,55 @@ import XCTest
 @testable import ContentTools
 
 final class ContentSecurityTests: XCTestCase {
+  func testCloudPlaceholderMetadataIsRejectedWithoutReadingContent() throws {
+    var metadata = stat()
+    metadata.st_mode = mode_t(S_IFREG | 0o600)
+    metadata.st_flags = UInt32(SF_DATALESS)
+    XCTAssertThrowsError(try FileImporter.requireLocalContent(metadata)) {
+      XCTAssertEqual($0 as? ContentError, .cloudFileUnavailable)
+    }
+    metadata.st_flags = 0
+    XCTAssertNoThrow(try FileImporter.requireLocalContent(metadata))
+    metadata.st_mode = mode_t(S_IFLNK | 0o777)
+    metadata.st_flags = UInt32(SF_DATALESS)
+    XCTAssertThrowsError(try FileImporter.requireLocalContent(metadata)) {
+      XCTAssertEqual($0 as? ContentError, .unsafePath)
+    }
+  }
+
+  func testReadFailureCategoriesDoNotAssumeCloudStorage() {
+    XCTAssertEqual(FileImporter.sourceReadError(EACCES), .sourcePermissionDenied)
+    XCTAssertEqual(FileImporter.sourceReadError(EPERM), .sourcePermissionDenied)
+    XCTAssertEqual(FileImporter.sourceReadError(ENOENT), .sourceMissing)
+    XCTAssertEqual(FileImporter.sourceReadError(ENOTDIR), .sourceMissing)
+    XCTAssertEqual(FileImporter.sourceReadError(ELOOP), .unsafePath)
+    XCTAssertEqual(FileImporter.sourceReadError(EIO), .unreadableFile)
+  }
+
+  func testMissingSelectedFileHasActionableError() throws {
+    let root = try scratch()
+    defer { try? FileManager.default.removeItem(at: root) }
+    XCTAssertThrowsError(try FileImporter.load(urls: [root.appendingPathComponent("missing.txt")])) {
+      XCTAssertEqual($0 as? ContentError, .sourceMissing)
+    }
+  }
+
+  func testPermissionDeniedIsDistinctForSelectedAndNestedFiles() throws {
+    let root = try scratch()
+    let file = root.appendingPathComponent("restricted.txt")
+    defer {
+      _ = chmod(file.path, 0o600)
+      try? FileManager.default.removeItem(at: root)
+    }
+    try Data("synthetic permission fixture".utf8).write(to: file)
+    XCTAssertEqual(chmod(file.path, 0), 0)
+    for selection in [[file], [root]] {
+      XCTAssertThrowsError(try FileImporter.load(urls: selection)) {
+        XCTAssertEqual($0 as? ContentError, .sourcePermissionDenied)
+      }
+    }
+  }
+
   func testSelectedSourceRejectsSymlinkAncestors() throws {
     let root = try scratch()
     defer { try? FileManager.default.removeItem(at: root) }

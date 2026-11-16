@@ -35,6 +35,10 @@ public enum ContentError: Error, LocalizedError, Equatable {
   case unsafePath
   case unsupportedFile
   case unreadableFile
+  case cloudFileUnavailable
+  case sourcePermissionDenied
+  case sourceMissing
+  case sourceChanged
   case duplicatePath
   case limitExceeded
   case invalidArchive
@@ -46,7 +50,14 @@ public enum ContentError: Error, LocalizedError, Equatable {
     switch self {
     case .unsafePath: "A file path is unsafe or contains a symbolic link."
     case .unsupportedFile: "Only regular files and folders can be imported."
-    case .unreadableFile: "A source file could not be read. Download cloud files before importing."
+    case .unreadableFile: "A source file could not be read. Check that it opens in Finder, then retry."
+    case .cloudFileUnavailable:
+      "Some selected files are cloud placeholders. Download the entire folder in Finder before importing."
+    case .sourcePermissionDenied:
+      "Access to a source file was denied. Check its permissions and select the file or folder again."
+    case .sourceMissing: "A source file was moved or deleted. Select the file or folder again."
+    case .sourceChanged:
+      "A source file changed during import. Wait for changes or syncing to finish, then retry."
     case .duplicatePath: "Two imported items use the same path. Rename one before importing."
     case .limitExceeded: "The import exceeds the file count or memory limit."
     case .invalidArchive: "The ZIP archive is damaged or contains inconsistent entries."
@@ -134,15 +145,19 @@ public enum FileImporter {
       let path = try safePath(url.lastPathComponent)
       let scoped = url.startAccessingSecurityScopedResource()
       defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+      var selectedMetadata = stat()
+      guard lstat(sourcePath(url), &selectedMetadata) == 0 else { throw sourceReadError(errno) }
+      try requireLocalContent(selectedMetadata)
       // O_NOFOLLOW alone covers only the final component. This rejects symlinks in every ancestor.
       let descriptor = open(sourcePath(url), O_RDONLY | O_NOFOLLOW_ANY | O_NONBLOCK | O_CLOEXEC)
       guard descriptor >= 0 else {
-        throw errno == ELOOP ? ContentError.unsafePath : ContentError.unreadableFile
+        throw sourceReadError(errno)
       }
       defer { close(descriptor) }
       try budget.visit(limits: limits)
       var metadata = stat()
-      guard fstat(descriptor, &metadata) == 0 else { throw ContentError.unreadableFile }
+      guard fstat(descriptor, &metadata) == 0 else { throw sourceReadError(errno) }
+      try requireLocalContent(metadata)
       switch metadata.st_mode & S_IFMT {
       case S_IFDIR:
         try registry.register(path, directory: true, maximumNodes: limits.maximumFiles)
@@ -166,6 +181,22 @@ public enum FileImporter {
       }
     }
     return imported.sorted { $0.path.localizedStandardCompare($1.path) == .orderedAscending }
+  }
+
+  // Metadata preflight avoids asking the file provider to materialize known placeholders.
+  // Descriptor opens still enforce no-follow rules after this advisory check.
+  static func requireLocalContent(_ metadata: stat) throws {
+    if metadata.st_mode & S_IFMT == S_IFLNK { throw ContentError.unsafePath }
+    if metadata.st_flags & UInt32(SF_DATALESS) != 0 { throw ContentError.cloudFileUnavailable }
+  }
+
+  static func sourceReadError(_ code: Int32) -> ContentError {
+    switch code {
+    case ELOOP: .unsafePath
+    case EACCES, EPERM: .sourcePermissionDenied
+    case ENOENT, ENOTDIR: .sourceMissing
+    default: .unreadableFile
+    }
   }
 
   // Foundation may retain these root-owned macOS aliases even after resolvingSymlinksInPath.
@@ -383,16 +414,17 @@ public enum FileImporter {
     registry: inout PathRegistry, budget: inout Budget
   ) throws {
     let copy = fcntl(descriptor, F_DUPFD_CLOEXEC, 0)
-    guard copy >= 0 else { throw ContentError.unreadableFile }
+    guard copy >= 0 else { throw sourceReadError(errno) }
     guard let directory = fdopendir(copy) else {
+      let code = errno
       close(copy)
-      throw ContentError.unreadableFile
+      throw sourceReadError(code)
     }
     defer { closedir(directory) }
     while true {
       errno = 0
       guard let entry = readdir(directory) else {
-        if errno != 0 { throw ContentError.unreadableFile }
+        if errno != 0 { throw sourceReadError(errno) }
         break
       }
       let decodedName = withUnsafePointer(to: &entry.pointee.d_name) { pointer in
@@ -404,11 +436,17 @@ public enum FileImporter {
       if name == "." || name == ".." { continue }
       try budget.visit(limits: limits)
       let path = try safePath(prefix + "/" + name)
+      var childMetadata = stat()
+      guard fstatat(descriptor, name, &childMetadata, AT_SYMLINK_NOFOLLOW) == 0 else {
+        throw sourceReadError(errno)
+      }
+      try requireLocalContent(childMetadata)
       let child = openat(descriptor, name, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
-      guard child >= 0 else { throw ContentError.unsafePath }
+      guard child >= 0 else { throw sourceReadError(errno) }
       defer { close(child) }
       var metadata = stat()
-      guard fstat(child, &metadata) == 0 else { throw ContentError.unreadableFile }
+      guard fstat(child, &metadata) == 0 else { throw sourceReadError(errno) }
+      try requireLocalContent(metadata)
       switch metadata.st_mode & S_IFMT {
       case S_IFDIR:
         try registry.register(path, directory: true, maximumNodes: limits.maximumFiles)
@@ -430,7 +468,9 @@ public enum FileImporter {
 
   private static func readFile(descriptor: Int32, maximumBytes: Int) throws -> Data {
     var before = stat()
-    guard fstat(descriptor, &before) == 0, before.st_mode & S_IFMT == S_IFREG else {
+    guard fstat(descriptor, &before) == 0 else { throw sourceReadError(errno) }
+    try requireLocalContent(before)
+    guard before.st_mode & S_IFMT == S_IFREG else {
       throw ContentError.unsupportedFile
     }
     guard before.st_size >= 0, before.st_size <= maximumBytes else {
@@ -443,19 +483,20 @@ public enum FileImporter {
       if count == 0 { break }
       if count < 0 {
         if errno == EINTR { continue }
-        throw ContentError.unreadableFile
+        throw sourceReadError(errno)
       }
       guard count <= maximumBytes - data.count else { throw ContentError.limitExceeded }
       data.append(contentsOf: chunk.prefix(count))
     }
     var after = stat()
-    guard fstat(descriptor, &after) == 0, before.st_size == after.st_size,
+    guard fstat(descriptor, &after) == 0 else { throw sourceReadError(errno) }
+    guard before.st_size == after.st_size,
       Int64(data.count) == before.st_size,
       before.st_mtimespec.tv_sec == after.st_mtimespec.tv_sec,
       before.st_mtimespec.tv_nsec == after.st_mtimespec.tv_nsec,
       before.st_ctimespec.tv_sec == after.st_ctimespec.tv_sec,
       before.st_ctimespec.tv_nsec == after.st_ctimespec.tv_nsec
-    else { throw ContentError.unreadableFile }
+    else { throw ContentError.sourceChanged }
     return data
   }
 }

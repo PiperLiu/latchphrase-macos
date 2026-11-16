@@ -1,3 +1,11 @@
+# Source availability diagnosis verification
+
+Date: 2026-11-16. A user-selected test directory contained three macOS SF_DATALESS files. The old generic read error happened to suggest the right remedy, but incorrectly attributed every unreadable source to cloud storage. The updated importer was run against that actual directory and returned the explicit cloud-placeholder error; metadata afterward confirmed the files remained dataless. No cloud download or source modification was requested. This direct importer check was outside the app sandbox and does not certify provider behavior in every sandbox context.
+
+`make format validate` passed 101 tests with zero failures, including four new tests for dataless metadata and symlink precedence, errno classification, a missing selected file, and real permission-denied failures for both direct and nested selection. Existing path/archive security regressions passed. Release compilation, localization parity and signed bundle checks passed. Source-change failures are categorized explicitly; a new concurrent-modification stress test was not added. No personal source paths or contents were added to repository fixtures or documentation.
+
+---
+
 # Inline validation feedback verification
 
 Date: 2026-11-16. Project forms now show field-level red labels/borders, error icons and accessible corrective messages after editing or blur. Password length, confirmation, required names and optional-local-password rules are unchanged. Submit also checks validity/busy state. `make format validate` passed all 97 tests, localization checks, release compilation and signed bundle verification. No new tests mirror cosmetic layout.

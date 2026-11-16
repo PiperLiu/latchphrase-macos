@@ -66,3 +66,9 @@ Only Apple Foundation/Darwin/CryptoKit and the macOS system zlib are used. No ex
 The workspace presents imports through `FilePanelCoordinator` using a window-attached asynchronous `NSOpenPanel`. `HostingWindowReader` resolves the actual SwiftUI host window rather than guessing a global key window. The export form uses the same coordinator for its `NSSavePanel`. Neither path enters `runModal`. Only one panel request per coordinator is allowed. A missing host or an already attached sheet produces a localized retry error instead of attempting an invisible dialog.
 
 Cancel, privacy shielding and view teardown clear the outstanding request. Each request has a unique callback identity; late or repeated callbacks are ignored. Import acceptance requires the original session generation and project ID, a nonempty selection, and no pending lock. Export retains its preexisting generation checks before encryption and before writing. An empty project selects and displays its first imported file after the encrypted save succeeds; adding files to an existing selection preserves that selection.
+
+## Source availability errors
+
+Imports check the macOS SF_DATALESS metadata flag before opening selected roots or descriptor-relative children, and again on opened descriptors. Known placeholders fail with a download-in-Finder message. This metadata preflight is advisory; descriptor no-follow checks remain the security boundary. The importer does not silently skip unreadable files or explicitly request cloud downloads. A provider race after preflight can still fail with a generic read error.
+
+EACCES/EPERM report permission denial, ENOENT/ENOTDIR report moved/missing sources, ELOOP reports an unsafe path, and other read failures remain generic rather than assuming cloud storage. File consistency mismatches report source changes during import. Errors contain no source paths or contents and remain localized by the UI. Folder imports remain all-or-nothing.
