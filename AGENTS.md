@@ -11,6 +11,7 @@ Network access belongs exclusively to the embedded sandboxed XPC broker in verif
 ## Repository map
 
 - `Sources/Sandbox`: SwiftUI workbench and memory-only AppKit editor; executable target is Latchphrase.
+- `Sources/OperationSupport`: transient stage/count progress shared by import and storage; never persist progress metadata.
 - `Sources/VaultCore`: authenticated storage, Argon2id, password wrappers, Keychain ACL.
 - `Sources/ContentTools`: bounded imports, prompt construction, chat envelopes.
 - `Sources/NetworkPolicy`, `NetworkBridge`, `NetworkBroker`: independently tested upload policy, XPC protocol, restricted helper.

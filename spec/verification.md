@@ -1,3 +1,23 @@
+# Repository imports and operation progress — 2026-11-17
+
+Added memory-only source/member diagnostics, optional local `.gitignore` filtering and separate `.git` exclusion, and stage-based progress for import, encryption, password/device unlock and package operations. The storage format, no-follow checks, resource ceilings and network entitlements are unchanged.
+
+`make format validate` passed **118 tests, zero failures**: 31 VaultCore, 29 native/workspace XCTest, 42 ContentTools, and 16 network Swift Testing cases. New coverage compares nested ignore patterns with Git under isolated configuration, checks exclusions and traversal/rule/work budgets, rejects linked rule files and unsafe ZIP members even when ignored, identifies exact symlink ancestors and escaped source names, verifies actual byte/authenticated-file progress, rejects stale progress after completion/replacement, and blocks editing during background persistence. An initial diagnostic test exposed macOS system-alias spelling differences; the fix preserves the user's selected spelling without weakening descriptor no-follow opens. The final device-authentication elapsed-timer adjustment was followed by all 14 lifecycle/progress tests, formatting, lint and a fresh release build.
+
+Localization parity passed with 259 English/Chinese keys. Release compilation, icon validation and signed-bundle checks passed. The final packaged probes reported `SANDBOX_NETWORK_DENIED`, `BROKER_DISABLED_WITHOUT_TRUSTED_SIGNING`, and `SANDBOX_ENCRYPTED_STORAGE_ROUNDTRIP_PASSED`.
+
+A separate signed review copy used the release executable and unchanged entitlements with an isolated bundle identifier/container. Actual native Chinese UI operations confirmed:
+
+- Both repository-filter checkboxes appear enabled in the create-project form and can be changed before submission.
+- Turning off ignore filtering reports the exact synthetic `.venv/python` symlink in a readable red message; the form remains usable for retry.
+- Turning filtering back on imports 515 expected files successfully, pruning the ignored directory and excluding `.git` metadata.
+- Importing into that open project shows the dedicated options sheet. A second fixture with three large files imports five expected files, excludes its ignored log, dismisses the sheet and reports 520 total files.
+- Locking and password-unlocking the enlarged project recovers all 520 files. The isolated app was then locked and quit; no synthetic project was added to the user's application container.
+
+Screenshots were inspected for the options sheets, detailed error and resulting workbench. These operations completed before the automation's next snapshot, so no intermediate progress animation was visually captured. Automated tests verify progress values and cleanup; this is not a frame-rate or ETA accuracy claim. The UI intentionally shows phase-specific counts and elapsed time, with indeterminate bars for work that has no reliable total. It introduces no artificial delay. Real device authentication remains unverified on this host.
+
+---
+
 # Source availability diagnosis verification
 
 ## Selection basket and modal review — 2026-11-17

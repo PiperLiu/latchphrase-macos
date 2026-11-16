@@ -14,7 +14,7 @@ struct WorkspaceView: View {
   @State private var showNetwork = false
   @State private var dropTarget = false
   enum WorkspaceSheet: String, Identifiable {
-    case create, unlock, importPackage, exportPackage, newFile; var id: String { rawValue }
+    case create, unlock, importPackage, exportPackage, newFile, importFiles; var id: String { rawValue }
   }
 
   struct SheetRequest: Identifiable {
@@ -34,7 +34,7 @@ struct WorkspaceView: View {
           Text(L("Return to Latchphrase to continue.")).foregroundStyle(.secondary)
         }.frame(maxWidth: .infinity, maxHeight: .infinity)
       } else if model.session != nil {
-        workbench.disabled(model.promptReview != nil)
+        workbench.disabled(model.busy || model.promptReview != nil)
       } else {
         library
       }
@@ -48,8 +48,9 @@ struct WorkspaceView: View {
       if model.busy {
         ZStack {
           Color.black.opacity(0.12);
-          ProgressView(L("Working securely…")).padding(28).background(
-            .regularMaterial, in: RoundedRectangle(cornerRadius: 16))
+          OperationProgressView(monitor: model.operation, showPath: !model.shielded)
+            .frame(width: 360).padding(24).background(
+              .regularMaterial, in: RoundedRectangle(cornerRadius: 16))
         }
       }
       if dropTarget {
@@ -68,7 +69,8 @@ struct WorkspaceView: View {
     }
     .alert(
       L("Unable to complete action"),
-      isPresented: Binding(get: { model.error != nil }, set: { if !$0 { model.error = nil } })
+      isPresented: Binding(
+        get: { model.error != nil && !model.shielded }, set: { if !$0 { model.error = nil } })
     ) {
       Button(L("OK")) { model.error = nil }
     } message: {
@@ -380,7 +382,7 @@ struct WorkspaceView: View {
         MarkdownPreview(source: model.text)
       } else {
         SourceEditor(
-          text: model.text, path: file.path, onChange: model.edited,
+          text: model.text, path: file.path, readOnly: model.busy, onChange: model.edited,
           onSelection: { model.selectedRanges = $0 }
         ).id(file.id)
       }
@@ -463,7 +465,7 @@ struct WorkspaceView: View {
     if let url = urls.first, url.pathExtension == "latchpkg" {
       guard model.lock() else { return }; sheet = SheetRequest(mode: .importPackage, packageURL: url)
     } else if model.session != nil {
-      model.addFiles(urls)
+      sheet = SheetRequest(mode: .importFiles, urls: urls)
     } else {
       sheet = SheetRequest(mode: .create, urls: urls)
     }

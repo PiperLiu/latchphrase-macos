@@ -35,7 +35,7 @@ final class ContentSecurityTests: XCTestCase {
     let root = try scratch()
     defer { try? FileManager.default.removeItem(at: root) }
     XCTAssertThrowsError(try FileImporter.load(urls: [root.appendingPathComponent("missing.txt")])) {
-      XCTAssertEqual($0 as? ContentError, .sourceMissing)
+      XCTAssertEqual(($0 as? ImportFailure)?.reason, .sourceMissing)
     }
   }
 
@@ -50,7 +50,7 @@ final class ContentSecurityTests: XCTestCase {
     XCTAssertEqual(chmod(file.path, 0), 0)
     for selection in [[file], [root]] {
       XCTAssertThrowsError(try FileImporter.load(urls: selection)) {
-        XCTAssertEqual($0 as? ContentError, .sourcePermissionDenied)
+        XCTAssertEqual(($0 as? ImportFailure)?.reason, .sourcePermissionDenied)
       }
     }
   }
@@ -263,6 +263,26 @@ final class ContentSecurityTests: XCTestCase {
       "content-audit-" + UUID().uuidString)
     try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
     return url
+  }
+
+  func testZIPImportFiltersRulesAndReportsUnsafeMemberLocation() throws {
+    let root = try scratch()
+    defer { try? FileManager.default.removeItem(at: root) }
+    let url = root.appendingPathComponent("synthetic.zip")
+    try archive([
+      Entry("repo/.gitignore", data: Data("*.log\n".utf8)),
+      Entry("repo/error.log"), Entry("repo/source.swift"), Entry("repo/.git/config"),
+    ]).write(to: url)
+    let filtered = try FileImporter.load(
+      urls: [url], options: .init(respectGitignore: true, excludeGitMetadata: true))
+    XCTAssertEqual(Set(filtered.map(\.path)), ["repo/.gitignore", "repo/source.swift"])
+    XCTAssertEqual(try FileImporter.load(urls: [url]).count, 4)
+    try archive([Entry("repo/escape", unixMode: 0xa1ff)]).write(to: url)
+    XCTAssertThrowsError(try FileImporter.load(urls: [url], options: .init(respectGitignore: true))) {
+      error in
+      XCTAssertEqual((error as? ImportFailure)?.location, url.path + " → repo/escape")
+      XCTAssertTrue((error as? ImportFailure)?.symbolicLink == true)
+    }
   }
 
   private struct Entry {

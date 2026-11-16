@@ -1,6 +1,7 @@
 import CryptoKit
 import Darwin
 import Foundation
+import OperationSupport
 
 struct VaultEnvelope: Codable, Sendable {
   let magic: String
@@ -39,13 +40,13 @@ public struct VaultStore: Sendable {
   public init(rootURL: URL) { self.rootURL = rootURL }
 
   /// Reads only a bounded regular file; no path component may redirect through a symlink.
-  public static func readPackage(at url: URL) throws -> Data {
+  public static func readPackage(at url: URL, progress: ProgressHandler? = nil) throws -> Data {
     let scoped = url.startAccessingSecurityScopedResource()
     defer { if scoped { url.stopAccessingSecurityScopedResource() } }
     let descriptor = open(try VaultFileIO.path(url), O_RDONLY | O_NOFOLLOW_ANY | O_NONBLOCK | O_CLOEXEC)
     guard descriptor >= 0 else { throw VaultError.invalidPath }
     defer { close(descriptor) }
-    return try VaultFileIO.read(descriptor: descriptor)
+    return try VaultFileIO.read(descriptor: descriptor, progress: progress)
   }
 
   /// Checks the v1 package wire shape, then writes using a private temporary file and anchored rename.
@@ -92,65 +93,78 @@ public struct VaultStore: Sendable {
     return projects.sorted { $0.modified > $1.modified }
   }
 
-  public func create(name: String, password: String, files: [VaultFile] = []) throws -> VaultSession {
+  public func create(
+    name: String, password: String, files: [VaultFile] = [], progress: ProgressHandler? = nil
+  ) throws -> VaultSession {
     try validatePassword(password)
     try validateName(name)
     try VaultLimits.validate(files: files)
     let id = UUID()
     let key = try VaultCrypto.random(32)
     let salt = try VaultCrypto.random(16)
+    progress?(WorkProgress(.derivingKey))
     let kek = try VaultCrypto.derive(password: password, salt: salt, parameters: .current)
     let wrappedKey = try VaultCrypto.seal(key, key: kek, aad: VaultCrypto.wrapAAD(id: id, salt: salt))
     let session = VaultSession(
       id: id, name: name, files: files, allowedHosts: [], key: key, salt: salt, wrappedKey: wrappedKey)
-    try save(session)
+    try save(session, progress: progress)
     return session
   }
 
-  public func unlock(id: UUID, password: String) throws -> VaultSession {
-    let envelope = try readEnvelope(id: id)
+  public func unlock(id: UUID, password: String, progress: ProgressHandler? = nil) throws -> VaultSession {
+    let envelope = try readEnvelope(id: id, progress: progress)
+    progress?(WorkProgress(.derivingKey))
     let kek = try VaultCrypto.derive(password: password, salt: envelope.salt, parameters: envelope.kdf)
     let key = try VaultCrypto.open(
       envelope.wrappedKey, key: kek, aad: VaultCrypto.wrapAAD(id: envelope.projectID, salt: envelope.salt))
-    return try decrypt(envelope, key: key)
+    return try decrypt(envelope, key: key, progress: progress)
   }
 
-  public func unlock(id: UUID, key: Data) throws -> VaultSession {
-    try decrypt(readEnvelope(id: id), key: key)
+  public func unlock(id: UUID, key: Data, progress: ProgressHandler? = nil) throws -> VaultSession {
+    try decrypt(readEnvelope(id: id, progress: progress), key: key, progress: progress)
   }
 
-  public func save(_ session: VaultSession) throws {
+  public func save(_ session: VaultSession, progress: ProgressHandler? = nil) throws {
     let directory = try openRoot()
     defer { close(directory) }
-    let data = try encrypt(session, magic: "LATCHPHRASE-VAULT")
+    let data = try encrypt(session, magic: "LATCHPHRASE-VAULT", progress: progress)
+    progress?(WorkProgress(.writingVault))
     try VaultFileIO.atomicWrite(data, directory: directory, name: session.id.uuidString + ".latchvault")
   }
 
   /// A fresh key and project identity keep an exported password independent of local device credentials.
-  public func exportPackage(_ session: VaultSession, password: String) throws -> Data {
+  public func exportPackage(_ session: VaultSession, password: String, progress: ProgressHandler? = nil)
+    throws -> Data
+  {
     guard session.key.count == 32 else { throw VaultError.authenticationFailed }
     try validatePassword(password)
     let id = UUID()
     let key = try VaultCrypto.random(32)
     let salt = try VaultCrypto.random(16)
+    progress?(WorkProgress(.derivingKey))
     let kek = try VaultCrypto.derive(password: password, salt: salt, parameters: .current)
     let wrappedKey = try VaultCrypto.seal(key, key: kek, aad: VaultCrypto.wrapAAD(id: id, salt: salt))
     let exported = VaultSession(
       id: id, name: session.name, files: session.files, allowedHosts: [],
       key: key, salt: salt, wrappedKey: wrappedKey)
-    return try encrypt(exported, magic: "LATCHPHRASE-PACKAGE")
+    return try encrypt(exported, magic: "LATCHPHRASE-PACKAGE", progress: progress)
   }
 
-  public func importPackage(_ data: Data, password: String, localPassword: String? = nil) throws
+  public func importPackage(
+    _ data: Data, password: String, localPassword: String? = nil, progress: ProgressHandler? = nil
+  ) throws
     -> VaultSession
   {
+    progress?(WorkProgress(.verifyingPackage))
     let envelope = try Self.decodeEnvelope(data, magic: "LATCHPHRASE-PACKAGE")
+    progress?(WorkProgress(.derivingKey))
     let kek = try VaultCrypto.derive(password: password, salt: envelope.salt, parameters: envelope.kdf)
     let key = try VaultCrypto.open(
       envelope.wrappedKey, key: kek, aad: VaultCrypto.wrapAAD(id: envelope.projectID, salt: envelope.salt))
-    let imported = try decrypt(envelope, key: key)
+    let imported = try decrypt(envelope, key: key, progress: progress)
     // Never adopt untrusted package network permissions or reuse a package key as a device key.
-    return try create(name: imported.name, password: localPassword ?? password, files: imported.files)
+    return try create(
+      name: imported.name, password: localPassword ?? password, files: imported.files, progress: progress)
   }
 
   public func projectURL(id: UUID) -> URL {
@@ -163,7 +177,7 @@ public struct VaultStore: Sendable {
     return directory
   }
 
-  private func readEnvelope(id: UUID) throws -> VaultEnvelope {
+  private func readEnvelope(id: UUID, progress: ProgressHandler? = nil) throws -> VaultEnvelope {
     let directory = try openRoot()
     defer { close(directory) }
     let descriptor = openat(
@@ -171,7 +185,7 @@ public struct VaultStore: Sendable {
     guard descriptor >= 0 else { throw VaultError.invalidStore }
     defer { close(descriptor) }
     let envelope = try Self.decodeEnvelope(
-      VaultFileIO.read(descriptor: descriptor), magic: "LATCHPHRASE-VAULT")
+      VaultFileIO.read(descriptor: descriptor, progress: progress), magic: "LATCHPHRASE-VAULT")
     guard envelope.projectID == id else { throw VaultError.authenticationFailed }
     return envelope
   }
@@ -194,7 +208,9 @@ public struct VaultStore: Sendable {
     return envelope
   }
 
-  private func encrypt(_ session: VaultSession, magic: String) throws -> Data {
+  private func encrypt(_ session: VaultSession, magic: String, progress: ProgressHandler? = nil) throws
+    -> Data
+  {
     try validateName(session.name)
     try VaultLimits.validate(files: session.files)
     guard session.key.count == 32, session.salt.count == 16, session.wrappedKey.count == 60,
@@ -205,9 +221,11 @@ public struct VaultStore: Sendable {
       magic: magic, version: 1, projectID: session.id, revision: UUID(), kdf: .current,
       salt: session.salt, wrappedKey: session.wrappedKey, manifest: Data(), objects: [:])
     var objects: [String: Data] = [:]
-    for file in session.files {
+    progress?(WorkProgress(.encryptingFiles, completed: 0, total: session.files.count))
+    for (index, file) in session.files.enumerated() {
       objects[file.id.uuidString] = try VaultCrypto.seal(
         file.data, key: key, aad: base.aad(role: "file/\(file.id.uuidString)"))
+      progress?(WorkProgress(.encryptingFiles, completed: index + 1, total: session.files.count))
     }
     let manifest = VaultManifest(
       name: session.name, allowedHosts: session.allowedHosts,
@@ -215,6 +233,7 @@ public struct VaultStore: Sendable {
     let manifestData = try VaultCrypto.encode(manifest)
     guard manifestData.count <= 8 * 1024 * 1024 - 28 else { throw VaultError.limitExceeded }
     let sealedManifest = try VaultCrypto.seal(manifestData, key: key, aad: base.aad(role: "manifest"))
+    progress?(WorkProgress(.writingVault))
     let result = try VaultCrypto.encode(
       VaultEnvelope(
         magic: base.magic, version: base.version, projectID: base.projectID, revision: base.revision,
@@ -224,9 +243,12 @@ public struct VaultStore: Sendable {
     return result
   }
 
-  private func decrypt(_ envelope: VaultEnvelope, key rawKey: Data) throws -> VaultSession {
+  private func decrypt(_ envelope: VaultEnvelope, key rawKey: Data, progress: ProgressHandler? = nil) throws
+    -> VaultSession
+  {
     guard rawKey.count == 32 else { throw VaultError.authenticationFailed }
     let key = SymmetricKey(data: rawKey)
+    progress?(WorkProgress(.decryptingFiles))
     let manifestData = try VaultCrypto.open(envelope.manifest, key: key, aad: envelope.aad(role: "manifest"))
     let manifest: VaultManifest
     do { manifest = try JSONDecoder().decode(VaultManifest.self, from: manifestData) } catch {
@@ -238,7 +260,8 @@ public struct VaultStore: Sendable {
     else { throw VaultError.unsupportedFormat }
     var files: [VaultFile] = []
     var totalSize = 0
-    for record in manifest.files {
+    progress?(WorkProgress(.decryptingFiles, completed: 0, total: manifest.files.count))
+    for (index, record) in manifest.files.enumerated() {
       try VaultLimits.validate(path: record.path)
       guard record.size >= 0, record.size <= VaultLimits.maximumFileBytes else {
         throw VaultError.limitExceeded
@@ -252,6 +275,7 @@ public struct VaultStore: Sendable {
         ciphertext, key: key, aad: envelope.aad(role: "file/\(record.id.uuidString)"))
       guard data.count == record.size else { throw VaultError.authenticationFailed }
       files.append(VaultFile(id: record.id, path: record.path, data: data))
+      progress?(WorkProgress(.decryptingFiles, completed: index + 1, total: manifest.files.count))
     }
     try VaultLimits.validate(files: files)
     return VaultSession(

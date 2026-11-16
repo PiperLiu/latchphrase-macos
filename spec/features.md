@@ -33,3 +33,5 @@ Import and export use asynchronous window-attached system panels with cancellati
 Project forms provide field-level red text/borders, error icons and accessible corrective messages after editing or blur; password requirements are unchanged. See `design.md`.
 
 Import failures distinguish confirmed cloud placeholders, permission denial, moved/missing sources and changes during reading. A folder containing any unavailable file is rejected as a whole, with originals untouched.
+
+Import forms offer independent `.gitignore` and `.git` metadata filters for folders and ZIPs. Failures identify the offending source/member. Import, password derivation, encryption, decryption and export show stage-aware progress with elapsed time; measurable stages use real byte/file counts, and unknown-duration stages stay indeterminate. See `content.md`, `storage.md`, and `design.md`.

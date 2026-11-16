@@ -1,4 +1,6 @@
 import AppKit
+import ContentTools
+import OperationSupport
 import SwiftUI
 import UniformTypeIdentifiers
 import VaultCore
@@ -18,12 +20,16 @@ struct ProjectSheet: View {
   @State private var localPassword = ""
   @State private var remember = false
   @State private var processing = false
+  @State private var respectGitignore = true
+  @State private var excludeGitMetadata = true
+  @State private var submittedImport = false
   @State private var failure: String?
   private enum Field: Hashable { case name, password, confirmation, localPassword }
   @State private var touched: Set<Field> = []
   @FocusState private var focused: Field?
   var title: String {
     switch mode {
+    case .importFiles: L("Import files")
     case .create: L("New encrypted project")
     case .unlock: L("Unlock project")
     case .importPackage: L("Import encrypted project")
@@ -42,10 +48,12 @@ struct ProjectSheet: View {
         }
 
         VStack(alignment: .leading, spacing: 14) {
-          if mode == .create {
-            formRow(L("Project name"), field: .name) {
-              TextField("", text: $name).focused($focused, equals: .name)
-                .accessibilityLabel(L("Project name"))
+          if mode == .create || mode == .importFiles {
+            if mode == .create {
+              formRow(L("Project name"), field: .name) {
+                TextField("", text: $name).focused($focused, equals: .name)
+                  .accessibilityLabel(L("Project name"))
+              }
             }
             if !urls.isEmpty {
               formRow(L("Import")) {
@@ -61,7 +69,7 @@ struct ProjectSheet: View {
                 .accessibilityLabel(L("File path"))
             }
             fieldHelp(L("Use / to create folders. Your new document is encrypted immediately."))
-          } else {
+          } else if mode != .importFiles {
             formRow(mode == .exportPackage ? L("Export password") : L("Password"), field: .password) {
               SecureField("", text: $password).focused($focused, equals: .password)
                 .accessibilityLabel(mode == .exportPackage ? L("Export password") : L("Password"))
@@ -83,11 +91,24 @@ struct ProjectSheet: View {
               fieldHelp(L("Leave blank to use the package password for this local project."))
             }
           }
-        }
+        }.disabled(processing || model.busy)
 
+        if [.create, .importFiles].contains(mode), !urls.isEmpty {
+          VStack(alignment: .leading, spacing: 9) {
+            Toggle(L("Skip files matched by .gitignore"), isOn: $respectGitignore)
+            Toggle(L("Skip .git metadata"), isOn: $excludeGitMetadata)
+            Text(
+              L(
+                "Uses .gitignore files inside selected folders or ZIPs. Git's tracked-file status and global ignore settings are not used. ZIPs are validated before filtering."
+              )
+            )
+            .font(.system(size: 11)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+          }.disabled(processing || model.busy)
+        }
         if mode == .create {
           VStack(alignment: .leading, spacing: 8) {
-            Toggle(L("Enable device unlock on this Mac"), isOn: $remember).toggleStyle(.checkbox)
+            Toggle(L("Enable device unlock on this Mac"), isOn: $remember).toggleStyle(.checkbox).disabled(
+              model.busy)
             Text(
               L("Uses Touch ID or your Mac login when supported. Keep your project password for recovery.")
             )
@@ -122,17 +143,19 @@ struct ProjectSheet: View {
             .disabled(!VaultKeychain.isAvailable(projectID: id) || model.busy)
         }
         if let failure {
-          Label(failure, systemImage: "exclamationmark.circle.fill")
-            .font(.callout).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true)
+          ScrollView {
+            Label(failure, systemImage: "exclamationmark.circle.fill")
+              .font(.callout).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true)
+              .frame(maxWidth: .infinity, alignment: .leading)
+          }.frame(maxHeight: 120)
+        }
+        if processing || model.busy {
+          OperationProgressView(monitor: model.operation, showPath: !model.shielded)
         }
       }.padding(24)
 
       Divider()
       HStack(spacing: 10) {
-        if processing || model.busy {
-          ProgressView().controlSize(.small)
-          Text(L("Working securely…")).font(.callout).foregroundStyle(.secondary)
-        }
         Spacer(minLength: 16)
         Button(L("Cancel")) { dismiss() }.keyboardShortcut(.cancelAction)
           .buttonStyle(.bordered).disabled(processing || model.busy)
@@ -163,11 +186,18 @@ struct ProjectSheet: View {
     .onChange(of: model.session?.id) { _, value in
       if value != nil && [.create, .unlock, .importPackage].contains(mode) { dismiss() }
     }
+    .onChange(of: model.busy) { _, busy in
+      if !busy && submittedImport {
+        submittedImport = false
+        if model.error == nil && failure == nil { dismiss() }
+      }
+    }
     .onChange(of: model.error) { _, value in if let value { failure = value; model.error = nil } }
   }
 
   private var symbol: String {
     switch mode {
+    case .importFiles: "square.and.arrow.down"
     case .create: "folder.badge.plus"
     case .unlock: "lock"
     case .importPackage: "square.and.arrow.down"
@@ -230,6 +260,7 @@ struct ProjectSheet: View {
 
   var actionLabel: String {
     switch mode {
+    case .importFiles: L("Import");
     case .create: L("Create project");
     case .unlock: L("Unlock");
     case .importPackage: L("Import");
@@ -239,6 +270,7 @@ struct ProjectSheet: View {
   }
   var valid: Bool {
     switch mode {
+    case .importFiles: !urls.isEmpty
     case .newFile: !name.trimmingCharacters(in: .whitespaces).isEmpty
     case .create:
       !name.trimmingCharacters(in: .whitespaces).isEmpty && password.count >= 12 && password == confirmation
@@ -251,7 +283,15 @@ struct ProjectSheet: View {
     guard valid, !processing, !model.busy else { return }
     failure = nil
     switch mode {
-    case .create: model.create(name: name, password: password, urls: urls, remember: remember)
+    case .importFiles:
+      submittedImport = true
+      model.addFiles(
+        urls,
+        options: ImportOptions(respectGitignore: respectGitignore, excludeGitMetadata: excludeGitMetadata))
+    case .create:
+      model.create(
+        name: name, password: password, urls: urls, remember: remember,
+        options: ImportOptions(respectGitignore: respectGitignore, excludeGitMetadata: excludeGitMetadata))
     case .unlock: if let projectID { model.unlock(projectID, password: password) }
     case .importPackage:
       if let packageURL {
@@ -284,15 +324,19 @@ struct ProjectSheet: View {
     }
     processing = true
     let store = model.store; let exportPassword = password
+    let progress = model.operation.begin(.derivingKey)
     Task {
       do {
-        let data = try await Task.detached { try store.exportPackage(session, password: exportPassword) }
-          .value
+        let data = try await Task.detached {
+          try store.exportPackage(session, password: exportPassword, progress: progress)
+        }
+        .value
         let scoped = url.startAccessingSecurityScopedResource()
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
         guard model.mayFinishExport(projectID: projectID, generation: generation) else {
           throw CancellationError()
         }
+        progress(WorkProgress(.writingVault))
         try VaultStore.writePackage(data: data, to: url)
         model.notice = L("Encrypted package exported."); dismiss()
       } catch { failure = L(error.localizedDescription) }

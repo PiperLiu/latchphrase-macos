@@ -4,6 +4,7 @@ import ContentTools
 import Foundation
 import NetworkBridge
 import NetworkPolicy
+import OperationSupport
 import VaultCore
 
 @MainActor
@@ -11,6 +12,7 @@ final class WorkspaceModel: ObservableObject {
   static let shared = WorkspaceModel()
   let store: VaultStore
   let broker = BrokerClient()
+  let operation = OperationMonitor()
   var uploadTask: Task<Void, Never>?
   private(set) var securityGeneration: UInt64 = 0
   @Published var projects: [VaultDescriptor] = []
@@ -20,7 +22,10 @@ final class WorkspaceModel: ObservableObject {
   @Published var text = ""
   @Published var dirty = false
   @Published var busy = false {
-    didSet { if !busy && pendingSecurityLock { requestSecurityLock() } }
+    didSet {
+      if !busy { operation.finish() }
+      if !busy && pendingSecurityLock { requestSecurityLock() }
+    }
   }
   private(set) var pendingSecurityLock = false
   @Published var error: String?
@@ -63,7 +68,11 @@ final class WorkspaceModel: ObservableObject {
     refresh()
   }
 
-  func refresh() { do { projects = try store.list() } catch { self.error = L(error.localizedDescription) } }
+  func refresh() {
+    do { projects = try store.list() } catch {
+      self.error = importErrorMessage(error, includeLocation: !shielded)
+    }
+  }
   func install(_ value: VaultSession) {
     guard !pendingSecurityLock else { refresh(); return }
     textEligibility = [:]
@@ -77,22 +86,25 @@ final class WorkspaceModel: ObservableObject {
     }
     refresh()
   }
-  func create(name: String, password: String, urls: [URL], remember: Bool) {
+  func create(
+    name: String, password: String, urls: [URL], remember: Bool, options: ImportOptions = ImportOptions()
+  ) {
     guard promptReview == nil, !busy, !pendingSecurityLock else { return }
     busy = true
     let vaultStore = store
+    let progress = operation.begin(.scanningSources)
     Task {
       do {
         let result = try await Task.detached {
-          let imported = try FileImporter.load(urls: urls)
+          let imported = try FileImporter.load(urls: urls, options: options, progress: progress)
           let files = imported.map { VaultFile(path: $0.path, data: $0.data) }
-          return try vaultStore.create(name: name, password: password, files: files)
+          return try vaultStore.create(name: name, password: password, files: files, progress: progress)
         }.value
         install(result)
         if remember, session?.id == result.id, !pendingSecurityLock {
-          await enrollDeviceKey(key: result.deviceKey, projectID: result.id)
+          await enrollDeviceKey(key: result.deviceKey, projectID: result.id, progress: progress)
         }
-      } catch { self.error = L(error.localizedDescription) }
+      } catch { self.error = importErrorMessage(error, includeLocation: !shielded) }
       busy = false
     }
   }
@@ -100,17 +112,18 @@ final class WorkspaceModel: ObservableObject {
     guard promptReview == nil, !busy, !pendingSecurityLock else { return }
     busy = true
     let vaultStore = store
+    let progress = operation.begin(useDevice ? .waitingForDevice : .readingVault)
     Task {
       do {
         let result = try await Task.detached {
           if useDevice {
             let key = try VaultKeychain.load(projectID: id, reason: "Unlock encrypted project")
-            return try vaultStore.unlock(id: id, key: key)
+            return try vaultStore.unlock(id: id, key: key, progress: progress)
           }
-          return try vaultStore.unlock(id: id, password: password)
+          return try vaultStore.unlock(id: id, password: password, progress: progress)
         }.value
         install(result)
-      } catch { self.error = L(error.localizedDescription) }
+      } catch { self.error = importErrorMessage(error, includeLocation: !shielded) }
       busy = false
     }
   }
@@ -118,35 +131,43 @@ final class WorkspaceModel: ObservableObject {
     guard promptReview == nil, !busy, !pendingSecurityLock else { return }
     busy = true
     let vaultStore = store
+    let progress = operation.begin(.readingVault)
     Task {
       do {
         let result = try await Task.detached {
-          let data = try VaultStore.readPackage(at: url)
+          let data = try VaultStore.readPackage(at: url, progress: progress)
           return try vaultStore.importPackage(
-            data, password: password, localPassword: localPassword.isEmpty ? nil : localPassword)
+            data, password: password, localPassword: localPassword.isEmpty ? nil : localPassword,
+            progress: progress)
         }.value
         install(result)
-      } catch { self.error = L(error.localizedDescription) }
+      } catch { self.error = importErrorMessage(error, includeLocation: !shielded) }
       busy = false
     }
   }
-  func addFiles(_ urls: [URL]) {
+  func addFiles(_ urls: [URL], options: ImportOptions = ImportOptions()) {
     guard promptReview == nil, !busy, !pendingSecurityLock, session != nil, save() else { return }
     busy = true
+    let progress = operation.begin(.scanningSources)
+    let vaultStore = store
     Task {
       do {
-        let imported = try await Task.detached { try FileImporter.load(urls: urls) }.value
+        let imported = try await Task.detached {
+          try FileImporter.load(urls: urls, options: options, progress: progress)
+        }.value
         guard var next = session else { busy = false; return }
         for file in imported { try next.add(path: file.path, data: file.data) }
-        try store.save(next)
+        let captured = next
+        try await Task.detached { try vaultStore.save(captured, progress: progress) }.value
         session = next
         if selectedID == nil, let first = files.first {
           selectedID = first.id; openIDs = [first.id]
           text = String(data: first.data, encoding: .utf8) ?? ""
           selectedRanges = []; dirty = false
         }
-        notice = L("Imported. Original files remain in their source location.")
-      } catch { self.error = L(error.localizedDescription) }
+        notice = String(
+          format: L("Imported %d files. Original files remain in their source location."), imported.count)
+      } catch { self.error = importErrorMessage(error, includeLocation: !shielded) }
       busy = false
     }
   }
@@ -156,7 +177,7 @@ final class WorkspaceModel: ObservableObject {
       try next.add(path: path, data: Data())
       try store.save(next); session = next
       if let file = next.files.first(where: { $0.path == path }) { select(file.id) }
-    } catch { self.error = L(error.localizedDescription) }
+    } catch { self.error = importErrorMessage(error, includeLocation: !shielded) }
   }
   func select(_ id: UUID) {
     guard promptReview == nil, !busy, !pendingSecurityLock, id != selectedID, save() else { return }
@@ -166,7 +187,7 @@ final class WorkspaceModel: ObservableObject {
     selectedRanges = []; dirty = false
   }
   func edited(_ newText: String) {
-    guard promptReview == nil, selectedID != nil, newText != text else { return }
+    guard !busy, promptReview == nil, selectedID != nil, newText != text else { return }
     text = newText; dirty = true; lastActivity = Date()
     saveTask?.cancel()
     saveTask = Task {
@@ -180,7 +201,7 @@ final class WorkspaceModel: ObservableObject {
       try store.save(next); session = next; dirty = false
       textEligibility[id] = true
       return true
-    } catch { self.error = L(error.localizedDescription); return false }
+    } catch { self.error = importErrorMessage(error, includeLocation: !shielded); return false }
   }
   @discardableResult func lock() -> Bool {
     SecureClipboard.clearOwned()
@@ -228,7 +249,9 @@ final class WorkspaceModel: ObservableObject {
       await enrollDeviceKey(key: key, projectID: id); busy = false
     }
   }
-  private func enrollDeviceKey(key: Data, projectID: UUID) async {
+  private func enrollDeviceKey(key: Data, projectID: UUID, progress: ProgressHandler? = nil) async {
+    let report = progress ?? operation.begin(.waitingForDevice)
+    report(WorkProgress(.waitingForDevice))
     do {
       try await Task.detached { try VaultKeychain.save(key: key, projectID: projectID) }.value
       if !pendingSecurityLock { notice = L("Device unlock enabled.") }
@@ -245,7 +268,7 @@ final class WorkspaceModel: ObservableObject {
       do {
         try await Task.detached { try VaultKeychain.remove(projectID: id) }.value
         if !pendingSecurityLock { notice = L("Device unlock removed.") }
-      } catch { self.error = L(error.localizedDescription) }
+      } catch { self.error = importErrorMessage(error, includeLocation: !shielded) }
       busy = false
     }
   }
@@ -254,7 +277,7 @@ final class WorkspaceModel: ObservableObject {
     do {
       guard BrokerClient.uploadsEnabled else { throw NetworkPolicyError.uploadUnavailable }
       _ = try NetworkPolicy.validate(url, allowedHosts: snapshot.allowedHosts)
-    } catch { self.error = L(error.localizedDescription); return }
+    } catch { self.error = importErrorMessage(error, includeLocation: !shielded); return }
     busy = true; uploadInProgress = true
     let generation = securityGeneration
     let store = store; let broker = broker
@@ -272,7 +295,7 @@ final class WorkspaceModel: ObservableObject {
         networkEvents.append(
           L("Uploaded") + " · \(receipt.host) · \(receipt.byteCount) bytes · HTTP \(receipt.statusCode)")
       } catch is CancellationError {} catch {
-        if !pendingSecurityLock { self.error = L(error.localizedDescription) }
+        if !pendingSecurityLock { self.error = importErrorMessage(error, includeLocation: !shielded) }
         networkEvents.append(L("Upload failed") + " · " + (url.host ?? ""))
       }
     }
@@ -310,6 +333,6 @@ final class WorkspaceModel: ObservableObject {
       let normalized = try hosts.map { try NetworkPolicy.canonicalHost($0) }
       next.allowedHosts = Array(Set(normalized)).sorted()
       try store.save(next); session = next
-    } catch { self.error = L(error.localizedDescription) }
+    } catch { self.error = importErrorMessage(error, includeLocation: !shielded) }
   }
 }

@@ -1,5 +1,6 @@
 import Darwin
 import Foundation
+import OperationSupport
 
 /// All mutations are relative to an already-open directory, never a re-resolved destination path.
 enum VaultFileIO {
@@ -41,7 +42,7 @@ enum VaultFileIO {
     }
   }
 
-  static func read(descriptor: Int32) throws -> Data {
+  static func read(descriptor: Int32, progress: ProgressHandler? = nil) throws -> Data {
     var metadata = stat()
     guard fstat(descriptor, &metadata) == 0, metadata.st_mode & S_IFMT == S_IFREG else {
       throw VaultError.invalidPath
@@ -49,6 +50,7 @@ enum VaultFileIO {
     guard metadata.st_size >= 0, metadata.st_size <= VaultLimits.maximumEnvelopeBytes else {
       throw VaultError.limitExceeded
     }
+    progress?(WorkProgress(.readingVault, total: Int(metadata.st_size), unit: .bytes))
     var data = Data()
     data.reserveCapacity(Int(metadata.st_size))
     var buffer = [UInt8](repeating: 0, count: 65_536)
@@ -61,6 +63,8 @@ enum VaultFileIO {
       }
       guard data.count <= VaultLimits.maximumEnvelopeBytes - count else { throw VaultError.limitExceeded }
       data.append(contentsOf: buffer.prefix(count))
+      progress?(
+        WorkProgress(.readingVault, completed: data.count, total: Int(metadata.st_size), unit: .bytes))
     }
     return data
   }

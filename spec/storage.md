@@ -57,3 +57,7 @@ The new filesystem tests replace a destination parent with a symlink after its d
 ## Dependencies
 
 CryptoKit, Foundation, Security, and LocalAuthentication come from macOS. Argon2 is statically built from the pinned upstream reference release documented in `Vendor/Argon2/PROVENANCE.md`, with upstream source/license retained. There is no runtime cryptographic download.
+
+## Operation progress
+
+Optional `ProgressHandler` callbacks report encrypted reads, password derivation, file encryption/decryption, validation and encrypted serialization/persistence. File counts are emitted only after each successful authenticated operation; failed authentication cannot report successful decryption. Password derivation stays at the existing Argon2id parameters and exposes no artificial fraction. Progress contains counts/stages, never plaintext filenames, passwords or keys. Callbacks do not alter the wire format or authentication order. Import persistence joins the existing detached create/unlock/package work so those encryption loops do not block the UI; ordinary autosave and final export atomic writes retain their existing synchronous commit boundary.

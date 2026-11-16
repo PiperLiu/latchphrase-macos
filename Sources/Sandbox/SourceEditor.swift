@@ -68,6 +68,7 @@ struct SourceEditor: NSViewRepresentable {
   func updateNSView(_ scroll: NSScrollView, context: Context) {
     context.coordinator.parent = self
     guard let view = scroll.documentView as? NSTextView else { return }
+    view.isEditable = !readOnly
     if view.string != text {
       view.undoManager?.removeAllActions()
       view.string = text
