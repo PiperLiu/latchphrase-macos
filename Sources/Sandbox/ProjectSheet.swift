@@ -10,6 +10,8 @@ struct ProjectSheet: View {
   let projectID: UUID?
   let packageURL: URL?
   @Environment(\.dismiss) private var dismiss
+  @StateObject private var filePanel = FilePanelCoordinator()
+  @State private var hostingWindow: NSWindow?
   @State private var name = ""
   @State private var password = ""
   @State private var confirmation = ""
@@ -136,12 +138,14 @@ struct ProjectSheet: View {
     }
     .font(.system(size: 13)).controlSize(.regular).textFieldStyle(.roundedBorder)
     .frame(width: 520).background(Color(nsColor: .windowBackgroundColor))
+    .background(HostingWindowReader { hostingWindow = $0 })
     .interactiveDismissDisabled(processing || model.busy)
     .onAppear {
       name = mode == .newFile ? "untitled.md" : (urls.first?.deletingPathExtension().lastPathComponent ?? "")
       focused = mode == .create || mode == .newFile ? .name : .password
     }
     .onDisappear {
+      filePanel.cancel()
       password = ""; confirmation = ""; localPassword = ""; name = ""; failure = nil
     }
     .onChange(of: model.session?.id) { _, value in
@@ -212,26 +216,37 @@ struct ProjectSheet: View {
       let panel = NSSavePanel()
       panel.nameFieldStringValue = "Latchphrase-export.latchpkg"
       panel.allowedContentTypes = [UTType(filenameExtension: "latchpkg") ?? .data]
-      guard panel.runModal() == .OK, let url = panel.url else { return }
-      guard let session = model.beginExport(expectedProjectID: projectID, generation: generation) else {
-        return
+      guard !filePanel.isPresented else { return }
+      if !filePanel.present(
+        SystemFilePanel(panel), on: hostingWindow,
+        completion: { urls in
+          guard let url = urls?.first else { return }
+          finishExport(to: url, projectID: projectID, generation: generation)
+        })
+      {
+        failure = L("Unable to show the file picker. Close other dialogs and try again.")
       }
-      processing = true
-      let store = model.store; let exportPassword = password
-      Task {
-        do {
-          let data = try await Task.detached { try store.exportPackage(session, password: exportPassword) }
-            .value
-          let scoped = url.startAccessingSecurityScopedResource()
-          defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-          guard model.mayFinishExport(projectID: projectID, generation: generation) else {
-            throw CancellationError()
-          }
-          try VaultStore.writePackage(data: data, to: url)
-          model.notice = L("Encrypted package exported."); dismiss()
-        } catch { failure = L(error.localizedDescription) }
-        processing = false; model.busy = false
-      }
+    }
+  }
+  private func finishExport(to url: URL, projectID: UUID, generation: UInt64) {
+    guard let session = model.beginExport(expectedProjectID: projectID, generation: generation) else {
+      return
+    }
+    processing = true
+    let store = model.store; let exportPassword = password
+    Task {
+      do {
+        let data = try await Task.detached { try store.exportPackage(session, password: exportPassword) }
+          .value
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        guard model.mayFinishExport(projectID: projectID, generation: generation) else {
+          throw CancellationError()
+        }
+        try VaultStore.writePackage(data: data, to: url)
+        model.notice = L("Encrypted package exported."); dismiss()
+      } catch { failure = L(error.localizedDescription) }
+      processing = false; model.busy = false
     }
   }
 }

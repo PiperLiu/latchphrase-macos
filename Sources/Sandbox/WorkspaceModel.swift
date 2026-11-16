@@ -126,6 +126,11 @@ final class WorkspaceModel: ObservableObject {
         for file in imported { try next.add(path: file.path, data: file.data) }
         try store.save(next)
         session = next
+        if selectedID == nil, let first = files.first {
+          selectedID = first.id; openIDs = [first.id]
+          text = String(data: first.data, encoding: .utf8) ?? ""
+          selectedRanges = []; dirty = false
+        }
         notice = L("Imported. Original files remain in their source location.")
       } catch { self.error = L(error.localizedDescription) }
       busy = false

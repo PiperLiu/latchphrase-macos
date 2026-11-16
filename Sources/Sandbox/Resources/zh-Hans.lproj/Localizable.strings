@@ -207,3 +207,5 @@
 "Remove destination" = "移除目标网站";
 "Destination hostname" = "目标主机名";
 "Uploading…" = "正在上传…";
+
+"Unable to show the file picker. Close other dialogs and try again." = "无法显示文件选择器，请关闭其他对话框后重试。";

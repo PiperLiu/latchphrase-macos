@@ -207,3 +207,5 @@
 "Remove destination" = "Remove destination";
 "Destination hostname" = "Destination hostname";
 "Uploading…" = "Uploading…";
+
+"Unable to show the file picker. Close other dialogs and try again." = "Unable to show the file picker. Close other dialogs and try again.";

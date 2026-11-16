@@ -1,3 +1,17 @@
+# Import-panel responsiveness verification
+
+Date: 2026-11-16. Baseline: `215afbd`. Replaced synchronous application-modal import/save dialogs with window-attached asynchronous panels. Added callback identity/cancellation control, a localized presentation-failure path, and automatic first-file selection after importing into an empty project. Specs and implementation were updated together.
+
+`make format validate` passed **97 tests, zero failures** (81 XCTest and 16 Swift Testing). Five new cases cover nonblocking completion, repeated/late callbacks, reentrant cancellation, missing host windows, next-request lifetime, and empty-project import with encrypted persistence/read-back. Release warnings-as-errors, 200 matching localization keys, icon compilation, strict code signatures and Hardened Runtime passed. All three packaged probes passed: network denied, local broker disabled, encrypted storage round trip.
+
+An isolated review application with the same panel implementation and unchanged sandbox entitlements was actually operated through the native UI. Observed: the library import button displayed the system picker; selecting synthetic Markdown populated the create-project form; password creation opened the expected text; cancelling and reopening import remained responsive; importing a nested folder added its file; the export form displayed a nested system save sheet; an encrypted package was written; lock/password unlock recovered the imported folder content; importing the exported package with its independent password recovered the original Markdown. The exported bytes did not contain the synthetic plaintext marker. The review app was locked and quit. Test project data remained in the separate review container, not the user's application container.
+
+After the user quit the old app, the final normal application from the delivery checkout was launched fresh. Its library window, import picker and cancellation back to the library were observed directly. It was left open at the library without adding synthetic projects to that container.
+
+The original reported stuck interaction was not conclusively attributed to a single OS failure: initial AX inspection of the old process timed out, and a main-thread sample was idle rather than demonstrably deadlocked inside the picker. A leftover bare Swift-package debug process was stopped. This evidence supports the repaired and exercised workflow, not a claim that all possible OS panel/service failures or all unrelated application bugs have been eliminated.
+
+---
+
 # Xcode run-entry verification
 
 Date: 2026-11-16. Added a shared external-build project reusing the signed packaging pipeline. `xcodebuild -project Latchphrase.xcodeproj -scheme Latchphrase -configuration Debug build` passed. Actual Command-R exposed an unresolved PathRunnable build-variable path; the final scheme uses the system open executable and expanded command arguments. Repeating Command-R built successfully and the launcher exited zero. The packaged app was confirmed running. Automated AX inspection of its window timed out, so visible-window presentation was not verified in this pass; an already-running packaged app was reused by Launch Services. Quit the app before rerunning for a fresh process.

@@ -27,3 +27,5 @@ The refined workbench has a plain compact project title, grouped toolbar actions
 The app icon uses three optical artwork tiers with ten native macOS representations, including simplified 16-point and 32-point variants. Native asset compilation and bundle checks run during packaging; see `icon.md`.
 
 A shared Xcode project supports Command-R for the complete signed app via the existing packaging pipeline; see `development.md`.
+
+Import and export use asynchronous window-attached system panels with cancellation and stale-callback protection. Importing into an empty project opens the first imported file after persistence succeeds. See `content.md`.

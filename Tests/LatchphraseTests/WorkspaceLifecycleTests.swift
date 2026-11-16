@@ -186,4 +186,29 @@ final class WorkspaceLifecycleTests: XCTestCase {
     XCTAssertTrue(model.lock())
   }
 
+  @MainActor
+  func testImportIntoEmptyProjectSelectsFileAndPersistsIt() async throws {
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    let source = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".md")
+    defer {
+      try? FileManager.default.removeItem(at: root)
+      try? FileManager.default.removeItem(at: source)
+    }
+    try Data("Imported document".utf8).write(to: source)
+    let model = WorkspaceModel(rootURL: root)
+    let session = try model.store.create(name: "Empty", password: password, files: [])
+    model.install(session)
+    XCTAssertNil(model.selectedID)
+    model.addFiles([source])
+    let deadline = Date().addingTimeInterval(10)
+    while model.busy && Date() < deadline { try await Task.sleep(for: .milliseconds(10)) }
+    XCTAssertFalse(model.busy)
+    XCTAssertNil(model.error)
+    XCTAssertEqual(model.text, "Imported document")
+    XCTAssertEqual(model.openIDs, [try XCTUnwrap(model.selectedID)])
+    XCTAssertTrue(model.lock())
+    let recovered = try model.store.unlock(id: session.id, password: password)
+    XCTAssertEqual(recovered.files.first?.data, Data("Imported document".utf8))
+  }
+
 }

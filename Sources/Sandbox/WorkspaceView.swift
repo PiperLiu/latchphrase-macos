@@ -6,6 +6,8 @@ import VaultCore
 struct WorkspaceView: View {
   @ObservedObject var model: WorkspaceModel
   @AppStorage("appLanguage") private var language = "system"
+  @StateObject private var filePanel = FilePanelCoordinator()
+  @State private var hostingWindow: NSWindow?
   @State private var sheet: SheetRequest?
   @State private var search = ""
   @State private var preview = false
@@ -40,6 +42,7 @@ struct WorkspaceView: View {
     }
     .frame(minWidth: 900, minHeight: 580)
     .background(Color(nsColor: .windowBackgroundColor))
+    .background(HostingWindowReader { hostingWindow = $0 })
     .toolbar { toolbar }
     .overlay {
       if model.busy {
@@ -70,11 +73,12 @@ struct WorkspaceView: View {
     }
     .onOpenURL { route([$0]) }
     .onChange(of: model.shielded) { _, hidden in
-      if hidden { sheet = nil; showNetwork = false; search = "" }
+      if hidden { filePanel.cancel(); sheet = nil; showNetwork = false; search = "" }
     }
     .onChange(of: model.session?.id) { _, _ in
       search = ""
     }
+    .onDisappear { filePanel.cancel() }
     .id(language)
   }
 
@@ -427,13 +431,26 @@ struct WorkspaceView: View {
     FileNode.build(model.files.filter { search.isEmpty || $0.path.localizedCaseInsensitiveContains(search) })
   }
   func openPanel() {
+    guard !model.busy, !model.pendingSecurityLock, !filePanel.isPresented else { return }
+    let generation = model.securityGeneration
+    let projectID = model.session?.id
     let panel = NSOpenPanel(); panel.canChooseDirectories = true; panel.canChooseFiles = true;
     panel.allowsMultipleSelection = true
     panel.prompt = L("Import")
-    if panel.runModal() == .OK { route(panel.urls) }
+    if !filePanel.present(
+      SystemFilePanel(panel), on: hostingWindow,
+      completion: { urls in
+        guard let urls, !urls.isEmpty, model.securityGeneration == generation,
+          model.session?.id == projectID, !model.pendingSecurityLock
+        else { return }
+        route(urls)
+      })
+    {
+      model.error = L("Unable to show the file picker. Close other dialogs and try again.")
+    }
   }
   func route(_ urls: [URL]) {
-    guard !model.busy, !model.pendingSecurityLock else { return }
+    guard !urls.isEmpty, !model.busy, !model.pendingSecurityLock else { return }
     if let url = urls.first, url.pathExtension == "latchpkg" {
       guard model.lock() else { return }; sheet = SheetRequest(mode: .importPackage, packageURL: url)
     } else if model.session != nil {
