@@ -106,11 +106,23 @@ struct ProjectSheet: View {
             }
           }.disabled(processing || model.busy)
 
+          if mode == .create {
+            VStack(alignment: .leading, spacing: 6) {
+              Toggle(L("Enable device unlock on this Mac"), isOn: $remember).toggleStyle(.checkbox)
+              Text(
+                L("Uses Touch ID or your Mac login when supported. Keep your project password for recovery.")
+              )
+              .font(.system(size: 11)).foregroundStyle(.secondary)
+              .fixedSize(horizontal: false, vertical: true).padding(.leading, 20)
+            }.frame(maxWidth: .infinity, alignment: .leading).disabled(processing || model.busy)
+          }
           if mode == .create || mode == .importPackage {
+            Divider()
             ProjectDisclosureFields(showsName: $showsNameWhenLocked, hint: $passwordHint)
               .disabled(processing || model.busy)
           }
           if [.create, .importFiles].contains(mode), !urls.isEmpty {
+            Divider()
             VStack(alignment: .leading, spacing: 9) {
               Toggle(L("Skip files matched by .gitignore"), isOn: $respectGitignore)
               Toggle(L("Skip .git metadata"), isOn: $excludeGitMetadata)
@@ -122,22 +134,9 @@ struct ProjectSheet: View {
               .font(.system(size: 11)).foregroundStyle(.secondary).fixedSize(
                 horizontal: false, vertical: true)
             }.disabled(processing || model.busy)
-          }
-          if mode == .create {
-            VStack(alignment: .leading, spacing: 8) {
-              Toggle(L("Enable device unlock on this Mac"), isOn: $remember).toggleStyle(.checkbox).disabled(
-                model.busy)
-              Text(
-                L("Uses Touch ID or your Mac login when supported. Keep your project password for recovery.")
-              )
-              .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-            }.padding(.leading, 134)
-            if !urls.isEmpty {
-              Label(
-                L("Import copies files. It does not remove the original files."), systemImage: "doc.on.doc"
-              )
-              .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-            }
+            Label(L("Import copies files. It does not remove the original files."), systemImage: "doc.on.doc")
+              .font(.system(size: 11)).foregroundStyle(.secondary).fixedSize(
+                horizontal: false, vertical: true)
           }
           if mode == .exportPackage {
             HStack(alignment: .top, spacing: 10) {

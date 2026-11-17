@@ -1,5 +1,13 @@
 # Encrypted file management — 2026-11-17
 
+## Input composition and form alignment — 2026-11-17
+
+A native regression reproduced the reported defect before the fix: refreshing the SwiftUI bridge while `nihao` was marked replaced it with the older committed model text, clearing the native buffer and marked range (three failed assertions). The fix protects marked text and nested AppKit input transactions from model replacement; syntax colors now use temporary layout attributes instead of replacing text-storage attributes.
+
+`make format` and `make validate` passed all 151 tests (134 XCTest plus 17 Swift Testing), strict formatting/localization/security checks, release compilation with warnings as errors, and final bundle verification. Seven new native tests cover marked text/styles/candidate geometry across refresh, candidate confirmation, accepting/canceling phonetics, Unicode replacement and undo, composition teardown, temporary highlighting and encrypted save/lock/read-back of confirmed Chinese text. Existing clipboard, lifecycle and storage tests remain passing. All three packaged probes passed: network denied, local broker disabled, encrypted storage round trip passed.
+
+In an isolated signed app, the revised Simplified Chinese creation form was operated and its screenshot inspected: device unlock and locked-name checkboxes share the same leading edge; device help aligns with its label; unlocking and public metadata have separate groups. Project/file creation, ordinary keyboard entry and lock/reopen were exercised. Automated AppKit composition coverage is distinct from a live system-input-method check; the input-source switch shortcut was not activated by this automation session, so candidate-window behavior under a live IME remains pending human-assisted verification. System keyboard settings were inspected without changing them.
+
 ## Project properties and format 3 — 2026-11-17
 
 `make format` and `make validate` passed: 144 tests (42 VaultCore XCTest, 43 native/workspace XCTest, 42 content XCTest and 17 Swift Testing network tests), strict formatting, project/security checks, 281 bilingual localization keys, release compilation with warnings as errors and final bundle/signature verification. All three packaged probes passed: `SANDBOX_NETWORK_DENIED`, `BROKER_DISABLED_WITHOUT_TRUSTED_SIGNING`, and `SANDBOX_ENCRYPTED_STORAGE_ROUNDTRIP_PASSED`.

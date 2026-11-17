@@ -10,7 +10,8 @@ struct SourceEditor: NSViewRepresentable {
   var onSelection: ([ClosedRange<Int>]) -> Void
 
   func makeCoordinator() -> Coordinator { Coordinator(self) }
-  func makeNSView(context: Context) -> NSScrollView {
+  func makeNSView(context: Context) -> NSScrollView { makeScrollView(coordinator: context.coordinator) }
+  func makeScrollView(coordinator: Coordinator) -> NSScrollView {
     let scroll = NSScrollView()
     let view = PrivateTextView(frame: NSRect(x: 0, y: 0, width: 640, height: 400))
     view.isRichText = false
@@ -39,7 +40,8 @@ struct SourceEditor: NSViewRepresentable {
     view.font = NSFont.monospacedSystemFont(ofSize: 13, weight: .regular)
     view.backgroundColor = .textBackgroundColor
     view.textColor = .textColor
-    view.delegate = context.coordinator
+    view.delegate = coordinator
+    view.onInputTransactionEnded = { [weak coordinator] view in coordinator?.inputDidFinish(view) }
     view.string = text
     view.setAccessibilityLabel(readOnly ? L("Prompt preview") : L("Source editor"))
     scroll.documentView = view
@@ -50,12 +52,15 @@ struct SourceEditor: NSViewRepresentable {
       scroll.rulersVisible = true
     }
     scroll.autohidesScrollers = true
-    context.coordinator.highlight(view)
+    coordinator.highlight(view)
     return scroll
   }
   static func dismantleNSView(_ scroll: NSScrollView, coordinator: Coordinator) {
-    if let view = scroll.documentView as? NSTextView {
+    if let view = scroll.documentView as? PrivateTextView {
       view.delegate = nil
+      view.onInputTransactionEnded = nil
+      view.inputContext?.discardMarkedText()
+      view.unmarkText()
       view.undoManager?.removeAllActions()
       view.string = ""
       view.textStorage?.setAttributedString(NSAttributedString(string: ""))
@@ -63,32 +68,59 @@ struct SourceEditor: NSViewRepresentable {
     scroll.documentView = nil
     scroll.verticalRulerView?.clientView = nil
     scroll.verticalRulerView = nil
-    coordinator.parent = SourceEditor(text: "", path: "", onChange: { _ in }, onSelection: { _ in })
+    coordinator.clear()
   }
   func updateNSView(_ scroll: NSScrollView, context: Context) {
-    let changedLanguage = context.coordinator.parent.path != path
-    context.coordinator.parent = self
-    guard let view = scroll.documentView as? NSTextView else { return }
-    view.isEditable = !readOnly
-    if view.string != text {
-      view.undoManager?.removeAllActions()
-      view.string = text
-      context.coordinator.highlight(view)
-    } else if changedLanguage {
-      context.coordinator.highlight(view)
-    }
+    context.coordinator.update(self, in: scroll)
   }
   @MainActor final class Coordinator: NSObject, NSTextViewDelegate {
     var parent: SourceEditor
     var highlighting = false
-    init(_ parent: SourceEditor) { self.parent = parent }
+    private(set) var lastPublishedText: String
+    init(_ parent: SourceEditor) { self.parent = parent; lastPublishedText = parent.text }
+    func clear() {
+      parent = SourceEditor(text: "", path: "", onChange: { _ in }, onSelection: { _ in })
+      lastPublishedText = ""
+    }
+    func update(_ source: SourceEditor, in scroll: NSScrollView) {
+      let changedLanguage = parent.path != source.path
+      parent = source
+      guard let view = scroll.documentView as? PrivateTextView else { return }
+      // SwiftUI can refresh for selection, status, or toolbar changes while the model still
+      // contains committed text. AppKit owns the in-progress composition and its selection.
+      guard !view.hasMarkedText(), !view.isProcessingInput else { return }
+      view.isEditable = !source.readOnly
+      if view.string != source.text {
+        view.undoManager?.removeAllActions()
+        view.string = source.text
+        lastPublishedText = source.text
+        highlight(view)
+      } else if changedLanguage {
+        highlight(view)
+      }
+    }
     func textDidChange(_ notification: Notification) {
-      guard !highlighting, let view = notification.object as? NSTextView else { return }
-      parent.onChange(view.string); highlight(view)
+      guard let view = notification.object as? PrivateTextView else { return }
+      inputDidFinish(view)
+    }
+    func inputDidFinish(_ view: PrivateTextView) {
+      guard !highlighting, !view.isProcessingInput else { return }
       view.enclosingScrollView?.verticalRulerView?.needsDisplay = true
+      guard !view.hasMarkedText() else { parent.onSelection([]); return }
+      if view.string != lastPublishedText {
+        lastPublishedText = view.string
+        parent.onChange(view.string)
+      }
+      highlight(view)
+      updateSelection(view)
     }
     func textViewDidChangeSelection(_ notification: Notification) {
-      guard !highlighting, let view = notification.object as? NSTextView else { return }
+      guard !highlighting, let view = notification.object as? PrivateTextView,
+        !view.isProcessingInput, !view.hasMarkedText()
+      else { return }
+      updateSelection(view)
+    }
+    private func updateSelection(_ view: NSTextView) {
       let source = view.string as NSString
       let ranges = view.selectedRanges.compactMap { value -> ClosedRange<Int>? in
         let range = value.rangeValue
@@ -101,16 +133,15 @@ struct SourceEditor: NSViewRepresentable {
       parent.onSelection(ranges)
     }
     func highlight(_ view: NSTextView) {
-      guard let storage = view.textStorage else { return }
+      guard !view.hasMarkedText(), (view as? PrivateTextView)?.isProcessingInput != true,
+        let storage = view.textStorage, let layout = view.layoutManager
+      else { return }
       highlighting = true
       defer { highlighting = false }
       let whole = NSRange(location: 0, length: storage.length)
-      storage.beginEditing()
-      storage.setAttributes(
-        [
-          .font: NSFont.monospacedSystemFont(ofSize: 13, weight: .regular),
-          .foregroundColor: NSColor.textColor,
-        ], range: whole)
+      // Syntax is presentation only. Never replace text-storage attributes that belong to
+      // the input method (marked clauses, underline, selection) or register undo edits.
+      layout.removeTemporaryAttribute(.foregroundColor, forCharacterRange: whole)
       if !parent.readOnly && storage.length < 500_000 {
         let ext = (parent.path as NSString).pathExtension.lowercased()
         let isMarkdown = ["md", "markdown"].contains(ext)
@@ -131,17 +162,41 @@ struct SourceEditor: NSViewRepresentable {
         for (pattern, color) in patterns {
           if let regex = try? NSRegularExpression(pattern: pattern) {
             for match in regex.matches(in: view.string, range: whole) {
-              storage.addAttribute(.foregroundColor, value: color, range: match.range)
+              layout.addTemporaryAttribute(.foregroundColor, value: color, forCharacterRange: match.range)
             }
           }
         }
       }
-      storage.endEditing()
     }
   }
 }
 
 final class PrivateTextView: NSTextView {
+  private var inputDepth = 0
+  var isProcessingInput: Bool { inputDepth > 0 }
+  var onInputTransactionEnded: ((PrivateTextView) -> Void)?
+
+  // AppKit can notify delegates before a nested insert/unmark operation has finished.
+  // Publish only after the outermost native operation, preserving the native IME lifecycle.
+  private func endInputTransaction() {
+    inputDepth -= 1
+    if inputDepth == 0 { onInputTransactionEnded?(self) }
+  }
+  override func setMarkedText(_ string: Any, selectedRange: NSRange, replacementRange: NSRange) {
+    inputDepth += 1
+    defer { endInputTransaction() }
+    super.setMarkedText(string, selectedRange: selectedRange, replacementRange: replacementRange)
+  }
+  override func insertText(_ string: Any, replacementRange: NSRange) {
+    inputDepth += 1
+    defer { endInputTransaction() }
+    super.insertText(string, replacementRange: replacementRange)
+  }
+  override func unmarkText() {
+    inputDepth += 1
+    defer { endInputTransaction() }
+    super.unmarkText()
+  }
   // Cocoa's shared Find pasteboard and service/print/speech actions bypass our explicit copy policy.
   override func performFindPanelAction(_ sender: Any?) {}
   override func startSpeaking(_ sender: Any?) {}
