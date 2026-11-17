@@ -32,5 +32,9 @@
       <key>public.filename-extension</key><array><string>latchpkg</string></array>
       <key>public.mime-type</key><string>application/vnd.latchphrase.encrypted-project</string>
     </dict>
+  </dict><dict>
+    <key>UTTypeIdentifier</key><string>dev.piperliu.latchphrase.internal-move</string>
+    <key>UTTypeDescription</key><string>Internal project move capability</string>
+    <key>UTTypeConformsTo</key><array><string>public.data</string></array>
   </dict></array>
 </dict></plist>

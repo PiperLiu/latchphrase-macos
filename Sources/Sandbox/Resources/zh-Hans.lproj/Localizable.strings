@@ -2,7 +2,7 @@
 "1. Copy the generated message and paste it into your chat." = "1. 复制生成的消息，粘贴到聊天中。";
 "2. Ask the chat tool to run the included Python decoder in its code environment." = "2. 请聊天工具在代码执行环境中运行消息附带的 Python 解码程序。";
 "3. The decoded selection becomes visible to the chat provider." = "3. 解码后，聊天服务商可以读取你选择的内容。";
-"A file already exists at this path." = "此路径下已存在一个文件。";
+"A file or folder already exists at this path." = "此路径下已存在文件或文件夹。";
 "A file path is unsafe or contains a symbolic link." = "文件路径不安全，或包含符号链接。";
 "A less readable message in transit." = "让发送的消息不那么容易直接读懂。";
 "A selected line range is outside its document." = "选中的行范围超出了文档内容。";
@@ -280,3 +280,25 @@
 "Location:" = "出错位置：";
 "Imported %d files. Original files remain in their source location." = "已导入 %d 个文件。原文件保留在原位置。";
 "The .gitignore rules are too expensive to match. Simplify them or turn off .gitignore filtering." = ".gitignore 规则的匹配开销超出限制。请简化规则，或关闭 .gitignore 过滤。";
+
+"New folder" = "新建文件夹";
+
+"Rename" = "重命名";
+
+"Rename…" = "重命名…";
+
+"Move to folder" = "移动到文件夹";
+
+"Move to…" = "移动到…";
+
+"Filter folders" = "筛选文件夹";
+
+"Name" = "名称";
+
+"Project root" = "项目根目录";
+
+"Project files saved." = "项目文件已保存。";
+
+"Use a name without /. Use Move to change folders." = "名称中不能包含 /。如需更换文件夹，请使用“移动到”。";
+
+"Choose a different folder outside the item being moved." = "请选择其他文件夹，不能移入自身或子文件夹。";

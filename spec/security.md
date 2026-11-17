@@ -2,6 +2,8 @@
 
 Status: first-version engineering boundary, not an independent security certification. Read alongside `storage.md`, the networking specification, and the shipped app entitlements.
 
+Navigator dragging uses a same-process source identity and an opaque capability rather than plaintext paths or file URLs. Generic drag previews contain no names. Successful drops, shielding and session/lock transitions invalidate capabilities. All create/rename/move actions persist through VaultCore; directory paths remain in the encrypted manifest. See [file management](file-management.md).
+
 ## Intended protection
 
 Latchphrase reduces exposure to ordinary background file scanners and accidental plaintext indexing. Project content and filenames persist as authenticated ciphertext, including while the project is open. Viewing/editing operates on in-memory buffers. There is no public plaintext mount, terminal, external language server, extension host, remote Markdown resource loading, or telemetry requirement.

@@ -7,6 +7,7 @@ These documents describe the current implementation. Changes to behavior, format
 | [features](features.md) | Eleven requested outcomes and their delivery status | All targets |
 | [security](security.md) | Assets, adversaries, guarantees and limitations | VaultCore, entitlements, UI lifecycle |
 | [storage](storage.md) | Versioned encrypted format and passwords | VaultCore |
+| [file management](file-management.md) | Encrypted folders, rename/move, navigator drag capabilities | VaultCore, Sources/Sandbox |
 | [content](content.md) | Located import errors, optional repository filters, prompts, chat envelope | ContentTools, OperationSupport |
 | [network](network.md) | Offline main app and explicit upload broker | NetworkPolicy, NetworkBridge, NetworkBroker |
 | [icon](icon.md) | Size-aware artwork and native asset compilation | Config/IconSources, Scripts |

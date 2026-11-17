@@ -17,7 +17,7 @@ struct VaultEnvelope: Codable, Sendable {
   func aad(role: String) -> Data {
     let headerHash = SHA256.hash(data: wrappedKey).map { String(format: "%02x", $0) }.joined()
     return Data(
-      "latchphrase/v1/\(magic)/\(projectID.uuidString)/\(revision.uuidString)/\(salt.base64EncodedString())/\(headerHash)/\(role)"
+      "latchphrase/v\(version)/\(magic)/\(projectID.uuidString)/\(revision.uuidString)/\(salt.base64EncodedString())/\(headerHash)/\(role)"
         .utf8)
   }
 }
@@ -26,6 +26,7 @@ private struct VaultManifest: Codable {
   let name: String
   let allowedHosts: [String]
   let files: [Record]
+  let directories: [String]?
 
   struct Record: Codable {
     let id: UUID
@@ -49,7 +50,7 @@ public struct VaultStore: Sendable {
     return try VaultFileIO.read(descriptor: descriptor, progress: progress)
   }
 
-  /// Checks the v1 package wire shape, then writes using a private temporary file and anchored rename.
+  /// Checks the supported package wire shape, then writes using private ciphertext staging.
   public static func writePackage(data: Data, to url: URL) throws {
     _ = try decodeEnvelope(data, magic: "LATCHPHRASE-PACKAGE")
     let scoped = url.startAccessingSecurityScopedResource()
@@ -94,11 +95,12 @@ public struct VaultStore: Sendable {
   }
 
   public func create(
-    name: String, password: String, files: [VaultFile] = [], progress: ProgressHandler? = nil
+    name: String, password: String, files: [VaultFile] = [], directories: [String] = [],
+    progress: ProgressHandler? = nil
   ) throws -> VaultSession {
     try validatePassword(password)
     try validateName(name)
-    try VaultLimits.validate(files: files)
+    try VaultLimits.validate(files: files, directories: directories)
     let id = UUID()
     let key = try VaultCrypto.random(32)
     let salt = try VaultCrypto.random(16)
@@ -106,7 +108,8 @@ public struct VaultStore: Sendable {
     let kek = try VaultCrypto.derive(password: password, salt: salt, parameters: .current)
     let wrappedKey = try VaultCrypto.seal(key, key: kek, aad: VaultCrypto.wrapAAD(id: id, salt: salt))
     let session = VaultSession(
-      id: id, name: name, files: files, allowedHosts: [], key: key, salt: salt, wrappedKey: wrappedKey)
+      id: id, name: name, files: files, directories: directories, allowedHosts: [], key: key, salt: salt,
+      wrappedKey: wrappedKey)
     try save(session, progress: progress)
     return session
   }
@@ -145,7 +148,7 @@ public struct VaultStore: Sendable {
     let kek = try VaultCrypto.derive(password: password, salt: salt, parameters: .current)
     let wrappedKey = try VaultCrypto.seal(key, key: kek, aad: VaultCrypto.wrapAAD(id: id, salt: salt))
     let exported = VaultSession(
-      id: id, name: session.name, files: session.files, allowedHosts: [],
+      id: id, name: session.name, files: session.files, directories: session.directories, allowedHosts: [],
       key: key, salt: salt, wrappedKey: wrappedKey)
     return try encrypt(exported, magic: "LATCHPHRASE-PACKAGE", progress: progress)
   }
@@ -164,7 +167,8 @@ public struct VaultStore: Sendable {
     let imported = try decrypt(envelope, key: key, progress: progress)
     // Never adopt untrusted package network permissions or reuse a package key as a device key.
     return try create(
-      name: imported.name, password: localPassword ?? password, files: imported.files, progress: progress)
+      name: imported.name, password: localPassword ?? password, files: imported.files,
+      directories: imported.directories, progress: progress)
   }
 
   public func projectURL(id: UUID) -> URL {
@@ -196,7 +200,7 @@ public struct VaultStore: Sendable {
     do { envelope = try JSONDecoder().decode(VaultEnvelope.self, from: data) } catch {
       throw VaultError.unsupportedFormat
     }
-    guard envelope.magic == magic, envelope.version == 1, envelope.kdf == .current,
+    guard envelope.magic == magic, [1, 2].contains(envelope.version), envelope.kdf == .current,
       envelope.salt.count == 16, envelope.wrappedKey.count == 60,
       envelope.manifest.count >= 28, envelope.manifest.count <= 8 * 1024 * 1024,
       envelope.objects.count <= VaultLimits.maximumFiles,
@@ -212,13 +216,14 @@ public struct VaultStore: Sendable {
     -> Data
   {
     try validateName(session.name)
-    try VaultLimits.validate(files: session.files)
+    try VaultLimits.validate(files: session.files, directories: session.directories)
     guard session.key.count == 32, session.salt.count == 16, session.wrappedKey.count == 60,
       session.allowedHosts.count <= 128, session.allowedHosts.allSatisfy({ $0.utf8.count <= 253 })
     else { throw VaultError.unsupportedFormat }
     let key = SymmetricKey(data: session.key)
     let base = VaultEnvelope(
-      magic: magic, version: 1, projectID: session.id, revision: UUID(), kdf: .current,
+      magic: magic, version: session.directories.isEmpty ? 1 : 2, projectID: session.id, revision: UUID(),
+      kdf: .current,
       salt: session.salt, wrappedKey: session.wrappedKey, manifest: Data(), objects: [:])
     var objects: [String: Data] = [:]
     progress?(WorkProgress(.encryptingFiles, completed: 0, total: session.files.count))
@@ -229,7 +234,8 @@ public struct VaultStore: Sendable {
     }
     let manifest = VaultManifest(
       name: session.name, allowedHosts: session.allowedHosts,
-      files: session.files.map { VaultManifest.Record(id: $0.id, path: $0.path, size: $0.data.count) })
+      files: session.files.map { VaultManifest.Record(id: $0.id, path: $0.path, size: $0.data.count) },
+      directories: base.version == 2 ? session.directories : nil)
     let manifestData = try VaultCrypto.encode(manifest)
     guard manifestData.count <= 8 * 1024 * 1024 - 28 else { throw VaultError.limitExceeded }
     let sealedManifest = try VaultCrypto.seal(manifestData, key: key, aad: base.aad(role: "manifest"))
@@ -255,6 +261,10 @@ public struct VaultStore: Sendable {
       throw VaultError.unsupportedFormat
     }
     try validateName(manifest.name)
+    guard
+      (envelope.version == 1 && manifest.directories == nil)
+        || (envelope.version == 2 && manifest.directories != nil)
+    else { throw VaultError.unsupportedFormat }
     guard manifest.files.count == envelope.objects.count,
       manifest.allowedHosts.count <= 128, manifest.allowedHosts.allSatisfy({ $0.utf8.count <= 253 })
     else { throw VaultError.unsupportedFormat }
@@ -277,9 +287,10 @@ public struct VaultStore: Sendable {
       files.append(VaultFile(id: record.id, path: record.path, data: data))
       progress?(WorkProgress(.decryptingFiles, completed: index + 1, total: manifest.files.count))
     }
-    try VaultLimits.validate(files: files)
+    try VaultLimits.validate(files: files, directories: manifest.directories ?? [])
     return VaultSession(
-      id: envelope.projectID, name: manifest.name, files: files, allowedHosts: manifest.allowedHosts,
+      id: envelope.projectID, name: manifest.name, files: files, directories: manifest.directories ?? [],
+      allowedHosts: manifest.allowedHosts,
       key: rawKey, salt: envelope.salt, wrappedKey: envelope.wrappedKey)
   }
 

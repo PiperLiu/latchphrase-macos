@@ -69,12 +69,20 @@ import VaultCore
   let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
   defer { try? FileManager.default.removeItem(at: directory) }
   let store = VaultStore(rootURL: directory)
-  let session = try store.create(
+  var session = try store.create(
     name: "Network contract fixture", password: "local-password-for-tests",
     files: [VaultFile(path: "notes.md", data: Data("PRIVATE_NETWORK_FIXTURE".utf8))])
   let package = try store.exportPackage(session, password: "separate-export-password")
   #expect(!String(decoding: package, as: UTF8.self).contains("PRIVATE_NETWORK_FIXTURE"))
   try NetworkPolicy.validatePackage(package)
+  try session.addDirectory(path: "empty/child")
+  let directoryPackage = try store.exportPackage(session, password: "separate-export-password")
+  try NetworkPolicy.validatePackage(directoryPackage)
+  let future = String(decoding: directoryPackage, as: UTF8.self)
+    .replacingOccurrences(of: "\"version\":2,", with: "\"version\":3,")
+  #expect(throws: NetworkPolicyError.invalidPackage) {
+    try NetworkPolicy.validatePackage(Data(future.utf8))
+  }
 }
 
 func syntheticPackage() throws -> Data {

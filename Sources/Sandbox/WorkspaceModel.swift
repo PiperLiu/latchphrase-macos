@@ -19,6 +19,9 @@ final class WorkspaceModel: ObservableObject {
   @Published var session: VaultSession?
   @Published var selectedID: UUID?
   @Published var openIDs: [UUID] = []
+  @Published var navigatorPath: String?
+  @Published var expandedDirectories: Set<String> = []
+  var dragTicket: ProjectDragTicket?
   @Published var text = ""
   @Published var dirty = false
   @Published var busy = false {
@@ -31,7 +34,7 @@ final class WorkspaceModel: ObservableObject {
   @Published var error: String?
   @Published var notice = ""
   @Published var shielded = false {
-    didSet { if shielded { promptReview = nil } }
+    didSet { if shielded { promptReview = nil; dragTicket = nil } }
   }
   @Published var inspector = false
   @Published var promptSelections: [PromptBasketItem] = []
@@ -76,12 +79,14 @@ final class WorkspaceModel: ObservableObject {
   func install(_ value: VaultSession) {
     guard !pendingSecurityLock else { refresh(); return }
     textEligibility = [:]
+    navigatorPath = nil; expandedDirectories = []; dragTicket = nil
     session = value; openIDs = []; selectedID = nil; promptSelections = []; promptReview = nil;
     networkEvents = []
     text = ""; selectedRanges = []; notice = ""; inspector = false
     shielded = !(NSApp?.isActive ?? false); dirty = false; lastActivity = Date()
     if let first = files.first {
       selectedID = first.id; openIDs = [first.id]
+      navigatorPath = first.path; reveal(first.path)
       text = String(data: first.data, encoding: .utf8) ?? ""
     }
     refresh()
@@ -182,6 +187,7 @@ final class WorkspaceModel: ObservableObject {
   func select(_ id: UUID) {
     guard promptReview == nil, !busy, !pendingSecurityLock, id != selectedID, save() else { return }
     selectedID = id
+    navigatorPath = file?.path
     if !openIDs.contains(id) { openIDs.append(id) }
     text = file.flatMap { String(data: $0.data, encoding: .utf8) } ?? ""
     selectedRanges = []; dirty = false
@@ -214,6 +220,7 @@ final class WorkspaceModel: ObservableObject {
     textEligibility = [:]
     session?.clear()
     session = nil; selectedID = nil; openIDs = []; text = ""; promptSelections = []; selectedRanges = []
+    navigatorPath = nil; expandedDirectories = []; dragTicket = nil
     networkEvents = []; notice = ""; error = nil; shielded = !(NSApp?.isActive ?? false); inspector = false
     pendingSecurityLock = false
     SecureClipboard.clearOwned(); refresh()

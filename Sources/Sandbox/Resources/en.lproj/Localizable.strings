@@ -2,7 +2,7 @@
 "1. Copy the generated message and paste it into your chat." = "1. Copy the generated message and paste it into your chat.";
 "2. Ask the chat tool to run the included Python decoder in its code environment." = "2. Ask the chat tool to run the included Python decoder in its code environment.";
 "3. The decoded selection becomes visible to the chat provider." = "3. The decoded selection becomes visible to the chat provider.";
-"A file already exists at this path." = "A file already exists at this path.";
+"A file or folder already exists at this path." = "A file or folder already exists at this path.";
 "A file path is unsafe or contains a symbolic link." = "A file path is unsafe or contains a symbolic link.";
 "A less readable message in transit." = "A less readable message in transit.";
 "A selected line range is outside its document." = "A selected line range is outside its document.";
@@ -280,3 +280,25 @@
 "Location:" = "Location:";
 "Imported %d files. Original files remain in their source location." = "Imported %d files. Original files remain in their source location.";
 "The .gitignore rules are too expensive to match. Simplify them or turn off .gitignore filtering." = "The .gitignore rules are too expensive to match. Simplify them or turn off .gitignore filtering.";
+
+"New folder" = "New folder";
+
+"Rename" = "Rename";
+
+"Rename…" = "Rename…";
+
+"Move to folder" = "Move to folder";
+
+"Move to…" = "Move to…";
+
+"Filter folders" = "Filter folders";
+
+"Name" = "Name";
+
+"Project root" = "Project root";
+
+"Project files saved." = "Project files saved.";
+
+"Use a name without /. Use Move to change folders." = "Use a name without /. Use Move to change folders.";
+
+"Choose a different folder outside the item being moved." = "Choose a different folder outside the item being moved.";

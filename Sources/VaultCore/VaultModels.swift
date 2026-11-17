@@ -11,6 +11,7 @@ public enum VaultError: Error, LocalizedError, Equatable {
   case invalidStore
   case randomFailure
   case keyDerivationFailed
+  case invalidMove
 
   public var errorDescription: String? {
     switch self {
@@ -18,12 +19,13 @@ public enum VaultError: Error, LocalizedError, Equatable {
     case .authenticationFailed: "The password is incorrect, or the encrypted project was damaged."
     case .unsupportedFormat: "This encrypted package has an unsupported or invalid format."
     case .invalidPath: "This file has an unsafe or unsupported path."
-    case .duplicatePath: "A file already exists at this path."
+    case .duplicatePath: "A file or folder already exists at this path."
     case .limitExceeded: "This project exceeds the first-version size limit."
     case .missingFile: "The file no longer exists in this project."
     case .invalidStore: "The encrypted project storage location is invalid."
     case .randomFailure: "Secure random generation failed."
     case .keyDerivationFailed: "Password key derivation failed."
+    case .invalidMove: "Choose a different folder outside the item being moved."
     }
   }
 }
@@ -48,7 +50,7 @@ public enum VaultLimits {
       .precomposedStringWithCanonicalMapping
   }
 
-  public static func validate(files: [VaultFile]) throws {
+  public static func validate(files: [VaultFile], directories: [String] = []) throws {
     guard files.count <= maximumFiles else { throw VaultError.limitExceeded }
     var paths: Set<String> = []
     var ids: Set<UUID> = []
@@ -73,6 +75,24 @@ public enum VaultLimits {
         }
       }
     }
+    guard directories.count <= maximumFiles else { throw VaultError.limitExceeded }
+    var explicit = Set<String>()
+    for directory in directories {
+      try validate(path: directory)
+      guard explicit.insert(canonicalPath(directory)).inserted else { throw VaultError.duplicatePath }
+    }
+    let folders = directoryPaths(files: files, directories: directories)
+    guard folders.count <= maximumFiles else { throw VaultError.limitExceeded }
+    guard folders.allSatisfy({ !paths.contains(canonicalPath($0)) }) else { throw VaultError.duplicatePath }
+  }
+
+  static func directoryPaths(files: [VaultFile], directories: [String]) -> [String] {
+    var result = Set(directories)
+    for path in files.map(\.path) + directories {
+      let parts = path.split(separator: "/")
+      for count in 1..<max(1, parts.count) { result.insert(parts.prefix(count).joined(separator: "/")) }
+    }
+    return result.sorted { $0.localizedStandardCompare($1) == .orderedAscending }
   }
 }
 
@@ -97,11 +117,13 @@ public struct VaultSession: Sendable {
   public let id: UUID
   public var name: String
   public var files: [VaultFile]
+  public var directories: [String] = []
   public var allowedHosts: [String]
   var key: Data
   var salt: Data
   var wrappedKey: Data
   public var deviceKey: Data { key }
+  public var allDirectories: [String] { VaultLimits.directoryPaths(files: files, directories: directories) }
 
   public func read(id: UUID) throws -> Data {
     guard let file = files.first(where: { $0.id == id }) else { throw VaultError.missingFile }
@@ -110,8 +132,51 @@ public struct VaultSession: Sendable {
 
   public mutating func add(path: String, data: Data) throws {
     let candidate = files + [VaultFile(path: path, data: data)]
-    try VaultLimits.validate(files: candidate)
+    try VaultLimits.validate(files: candidate, directories: directories)
     files = candidate
+  }
+
+  public mutating func addDirectory(path: String) throws {
+    let normalized = path.precomposedStringWithCanonicalMapping
+    guard
+      !allDirectories.contains(where: {
+        VaultLimits.canonicalPath($0) == VaultLimits.canonicalPath(normalized)
+      })
+    else { throw VaultError.duplicatePath }
+    let candidate = directories + [normalized]
+    try VaultLimits.validate(files: files, directories: candidate)
+    directories = candidate
+  }
+
+  /// Atomically changes paths while retaining file UUIDs, bytes and now-empty source parents.
+  public mutating func relocate(path: String, to proposedPath: String) throws {
+    let destination = proposedPath.precomposedStringWithCanonicalMapping
+    try VaultLimits.validate(path: destination)
+    let folders = allDirectories
+    let isFolder = folders.contains(path)
+    guard isFolder || files.contains(where: { $0.path == path }) else { throw VaultError.missingFile }
+    if destination == path { return }
+    let sourceKey = VaultLimits.canonicalPath(path), targetKey = VaultLimits.canonicalPath(destination)
+    if isFolder && targetKey.hasPrefix(sourceKey + "/") { throw VaultError.invalidMove }
+    func belongs(_ value: String) -> Bool { value == path || (isFolder && value.hasPrefix(path + "/")) }
+    let outside = files.map(\.path) + folders
+    guard !outside.contains(where: { !belongs($0) && VaultLimits.canonicalPath($0) == targetKey })
+    else { throw VaultError.duplicatePath }
+    func translated(_ value: String) -> String {
+      belongs(value) ? destination + value.dropFirst(path.count) : value
+    }
+    var nextFiles = files
+    for index in nextFiles.indices { nextFiles[index].path = translated(nextFiles[index].path) }
+    let nextDirectories = folders.map(translated)
+    try VaultLimits.validate(files: nextFiles, directories: nextDirectories)
+    files = nextFiles; directories = nextDirectories
+  }
+
+  public mutating func move(path: String, into folder: String) throws {
+    guard folder.isEmpty || allDirectories.contains(folder) else { throw VaultError.missingFile }
+    if folder == path || folder.hasPrefix(path + "/") { throw VaultError.invalidMove }
+    let destination = (folder.isEmpty ? "" : folder + "/") + (path as NSString).lastPathComponent
+    try relocate(path: path, to: destination)
   }
 
   public mutating func write(id: UUID, data: Data) throws {
@@ -129,6 +194,7 @@ public struct VaultSession: Sendable {
   public mutating func clear() {
     for index in files.indices { files[index].data.resetBytes(in: 0..<files[index].data.count) }
     files.removeAll()
+    directories.removeAll()
     key.resetBytes(in: 0..<key.count)
     key.removeAll(keepingCapacity: false)
     name = ""

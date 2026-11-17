@@ -1,5 +1,7 @@
 # Interface intent
 
+The navigator provides native context menus for file/folder creation, Rename and Move to, plus drag onto folders or Project root. Creation follows the selected parent. Rename uses a focused name field with inline red validation; Move to uses a searchable native folder list. Both commit through encrypted storage and display operation progress. See [file management](file-management.md).
+
 Latchphrase is a native private project reader and light editor for people who want to work without exposing ordinary plaintext project files to background disk scanners. The first impression is a restrained macOS workbench: a source navigator, file tabs, a real text canvas and a thin status bar, using system typography, SF Symbols and semantic system colors. The reference is Xcode's relationship between navigation, editor and inspectors, not a reproduction of its branding.
 
 The leading object is an unlocked encrypted project. Opening an import creates a new project; selecting a file reveals an in-memory editor or native viewer. Saving visibly moves from Unsaved to Encrypted. Locking removes the workspace and returns to opaque project cards. Names are only visible after unlock. A display alias is intentionally not persisted outside encryption.

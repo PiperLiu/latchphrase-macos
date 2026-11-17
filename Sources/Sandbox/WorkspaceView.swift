@@ -9,6 +9,8 @@ struct WorkspaceView: View {
   @StateObject private var filePanel = FilePanelCoordinator()
   @State private var hostingWindow: NSWindow?
   @State private var sheet: SheetRequest?
+  @State private var fileAction: FileActionRequest?
+  @State private var rootTargeted = false
   @State private var search = ""
   @State private var preview = false
   @State private var showNetwork = false
@@ -64,6 +66,7 @@ struct WorkspaceView: View {
         mode: value.mode, model: model, urls: value.urls, projectID: value.projectID,
         packageURL: value.packageURL)
     }
+    .sheet(item: $fileAction) { request in FileActionSheet(request: request, model: model) }
     .sheet(item: $model.promptReview) { snapshot in
       PromptReviewSheet(model: model, snapshot: snapshot)
     }
@@ -78,7 +81,7 @@ struct WorkspaceView: View {
     }
     .onOpenURL { route([$0]) }
     .onChange(of: model.shielded) { _, hidden in
-      if hidden { filePanel.cancel(); sheet = nil; showNetwork = false; search = "" }
+      if hidden { filePanel.cancel(); sheet = nil; fileAction = nil; showNetwork = false; search = "" }
     }
     .onChange(of: model.session?.id) { _, _ in
       search = ""
@@ -115,7 +118,11 @@ struct WorkspaceView: View {
           Label(L("Import"), systemImage: "square.and.arrow.down")
         }.help(L("Import files, folders or ZIP archives")).disabled(model.busy || model.promptReview != nil)
         Button {
-          sheet = SheetRequest(mode: model.workspaceVisible ? .newFile : .create)
+          if model.workspaceVisible {
+            presentFileAction(.newFile, path: model.creationFolder)
+          } else {
+            sheet = SheetRequest(mode: .create)
+          }
         } label: {
           Label(model.workspaceVisible ? L("New file") : L("New project"), systemImage: "plus")
         }.help(model.workspaceVisible ? L("New file") : L("New project"))
@@ -294,8 +301,14 @@ struct WorkspaceView: View {
         Text("\(model.files.count)").font(.system(size: 11).monospacedDigit()).foregroundStyle(.secondary)
         Spacer()
         Menu {
-          Button(L("New file"), systemImage: "doc.badge.plus") { sheet = SheetRequest(mode: .newFile) }
-          Button(L("Import files or folder…"), systemImage: "folder.badge.plus", action: openPanel)
+          Button(L("New file"), systemImage: "doc.badge.plus") {
+            presentFileAction(.newFile, path: model.creationFolder)
+          }
+          Button(L("New folder"), systemImage: "folder.badge.plus") {
+            presentFileAction(.newFolder, path: model.creationFolder)
+          }
+          Divider()
+          Button(L("Import files or folder…"), systemImage: "square.and.arrow.down", action: openPanel)
         } label: {
           Image(systemName: "plus").font(.system(size: 12))
         }
@@ -303,7 +316,7 @@ struct WorkspaceView: View {
         .help(L("Add files")).accessibilityLabel(L("Add files")).disabled(
           model.busy || model.promptReview != nil)
       }.foregroundStyle(.secondary).padding(.horizontal, 14).frame(height: 38)
-      if !model.files.isEmpty {
+      if !model.files.isEmpty || !model.directories.isEmpty {
         HStack(spacing: 6) {
           Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
           TextField(L("Filter files"), text: $search).textFieldStyle(.plain)
@@ -320,7 +333,25 @@ struct WorkspaceView: View {
           .padding(.horizontal, 10).padding(.bottom, 9)
       }
       Divider()
-      if model.files.isEmpty {
+      Button {
+        model.navigatorPath = nil
+      } label: {
+        Label(L("Project root"), systemImage: "folder")
+          .font(.system(size: 11, weight: .medium)).frame(maxWidth: .infinity, alignment: .leading)
+          .padding(.horizontal, 10).frame(height: 30)
+          .background(rootTargeted ? Color.accentColor.opacity(0.18) : Color.clear)
+          .contentShape(Rectangle())
+      }.buttonStyle(.plain).foregroundStyle(.secondary)
+        .overlay {
+          ProjectDragSurface(
+            path: nil, destination: "", model: model,
+            select: { model.navigatorPath = nil }, targeted: $rootTargeted)
+        }
+        .contextMenu {
+          Button(L("New file")) { presentFileAction(.newFile, path: "") }
+          Button(L("New folder")) { presentFileAction(.newFolder, path: "") }
+        }
+      if model.files.isEmpty && model.directories.isEmpty {
         VStack(spacing: 6) {
           Text(L("No files yet")).font(.system(size: 12, weight: .medium))
           Text(L("Your files will appear here.")).font(.system(size: 11)).foregroundStyle(.secondary)
@@ -332,8 +363,10 @@ struct WorkspaceView: View {
         Spacer()
       } else {
         ScrollView {
-          VStack(alignment: .leading, spacing: 1) { FileTree(nodes: tree, model: model) }
-            .padding(.horizontal, 6).padding(.vertical, 8)
+          VStack(alignment: .leading, spacing: 1) {
+            FileTree(nodes: tree, model: model, action: presentFileAction)
+          }
+          .padding(.horizontal, 6).padding(.vertical, 8)
         }
       }
     }.frame(minWidth: 200, idealWidth: 240, maxWidth: 260).background(.bar)
@@ -357,7 +390,7 @@ struct WorkspaceView: View {
       if model.files.isEmpty {
         HStack(spacing: 10) {
           Button {
-            sheet = SheetRequest(mode: .newFile)
+            presentFileAction(.newFile, path: model.creationFolder)
           } label: {
             Label(L("New file"), systemImage: "plus")
           }
@@ -437,7 +470,16 @@ struct WorkspaceView: View {
   var tree: [FileNode] {
     let files = model.files.filter { search.isEmpty || $0.path.localizedCaseInsensitiveContains(search) }
     let textIDs = Set(files.filter { model.isTextFile($0) }.map(\.id))
-    return FileNode.build(files, textIDs: textIDs)
+    let directories = model.directories.filter {
+      search.isEmpty || $0.localizedCaseInsensitiveContains(search)
+    }
+    return FileNode.build(files, directories: directories, textIDs: textIDs)
+  }
+  func presentFileAction(_ kind: FileActionRequest.Kind, path: String) {
+    guard let id = model.session?.id, !model.busy, model.promptReview == nil, !model.pendingSecurityLock
+    else { return }
+    fileAction = FileActionRequest(
+      kind: kind, path: path, projectID: id, generation: model.securityGeneration)
   }
   func openPanel() {
     guard model.promptReview == nil, !model.busy, !model.pendingSecurityLock, !filePanel.isPresented else {
@@ -491,81 +533,6 @@ struct WorkspaceView: View {
   }
 }
 
-struct FileNode: Identifiable {
-  let id: String
-  let name: String
-  let fileID: UUID?
-  var isText = false
-  var children: [FileNode]
-  static func build(_ files: [VaultFile], textIDs: Set<UUID>, prefix: String = "") -> [FileNode] {
-    var result: [FileNode] = []
-    let relevant = files.filter { $0.path.hasPrefix(prefix) }
-    let groups = Dictionary(grouping: relevant) {
-      String($0.path.dropFirst(prefix.count).split(separator: "/")[0])
-    }
-    for name in groups.keys.sorted(by: { $0.localizedStandardCompare($1) == .orderedAscending }) {
-      let path = prefix + name
-      if let file = groups[name]?.first(where: { $0.path == path }) {
-        result.append(
-          FileNode(
-            id: path, name: name, fileID: file.id, isText: textIDs.contains(file.id),
-            children: []))
-      } else {
-        result.append(
-          FileNode(
-            id: path, name: name, fileID: nil,
-            children: build(groups[name] ?? [], textIDs: textIDs, prefix: path + "/"))
-        )
-      }
-    }
-    return result
-  }
-}
-struct FileTree: View {
-  let nodes: [FileNode]
-  @ObservedObject var model: WorkspaceModel
-  var body: some View {
-    ForEach(nodes) { node in
-      if let id = node.fileID {
-        HStack(spacing: 2) {
-          Button {
-            model.select(id)
-          } label: {
-            Label(node.name, systemImage: fileSymbol(node.name)).font(.system(size: 12))
-              .lineLimit(1).truncationMode(.middle).frame(maxWidth: .infinity, alignment: .leading).padding(
-                .horizontal, 8
-              ).padding(
-                .vertical, 5
-              )
-              .background(
-                model.selectedID == id ? Color.accentColor.opacity(0.16) : Color.clear,
-                in: RoundedRectangle(cornerRadius: 5))
-          }.buttonStyle(.plain).help(node.name)
-            .contextMenu {
-              Button(L("Add entire file to prompt")) {
-                model.addSelection(wholeFile: true, fileID: id)
-              }.disabled(!node.isText)
-            }
-          if model.inspector, node.isText {
-            Button {
-              model.addSelection(wholeFile: true, fileID: id)
-            } label: {
-              Image(systemName: "plus.circle").frame(width: 22, height: 22).contentShape(Rectangle())
-            }.buttonStyle(.plain).foregroundStyle(.secondary)
-              .help(L("Add entire file to prompt")).accessibilityLabel(
-                L("Add entire file to prompt") + ": " + node.name)
-          }
-        }
-      } else {
-        DisclosureGroup {
-          FileTree(nodes: node.children, model: model)
-        } label: {
-          Label(node.name, systemImage: "folder").font(.system(size: 12)).foregroundStyle(.secondary)
-        }.padding(.vertical, 3)
-      }
-    }
-  }
-}
 func fileSymbol(_ path: String) -> String {
   switch (path as NSString).pathExtension.lowercased() {
   case "md", "markdown": "doc.richtext"

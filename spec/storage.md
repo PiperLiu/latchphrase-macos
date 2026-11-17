@@ -1,6 +1,6 @@
 # Encrypted storage and portable format
 
-Status: implemented in `Sources/VaultCore/VaultModels.swift`, `VaultCrypto.swift`, `VaultStore.swift`, and `VaultFileIO.swift`. Verified by the storage, filesystem, and credential tests in `Tests/VaultCoreTests`. Format version: 1. These details are compatibility requirements; update the implementation, tests, and this document together.
+Status: implemented in `Sources/VaultCore/VaultModels.swift`, `VaultCrypto.swift`, `VaultStore.swift`, and `VaultFileIO.swift`. Verified by the storage, filesystem, and credential tests in `Tests/VaultCoreTests`. Readable format versions: 1 and 2. Files-only sessions without explicit directory records write version 1; sessions with explicit directories write version 2. These details are compatibility requirements; update the implementation, tests, and this document together.
 
 ## Storage boundary
 
@@ -12,12 +12,12 @@ External source paths selected in a system file panel are a separate metadata su
 
 ## Envelope schema
 
-An envelope is UTF-8 JSON with sorted keys. Binary data use Foundation Codable base64. Unknown top-level and KDF fields are rejected, preventing silently accepted unencrypted sidecar fields. The field names and types below form the complete version-one outer schema; cryptographic authentication applies to the decoded/bound values, not the formatting of the JSON. Only the following outer metadata are visible:
+An envelope is UTF-8 JSON with sorted keys. Binary data use Foundation Codable base64. Unknown top-level and KDF fields are rejected, preventing silently accepted unencrypted sidecar fields. The field names and types below form the complete outer schema for both supported versions; cryptographic authentication applies to the decoded/bound values, not the formatting of the JSON. Only the following outer metadata are visible:
 
-| Field | Version 1 value |
+| Field | Value |
 | --- | --- |
 | `magic` | `LATCHPHRASE-VAULT` for local storage, `LATCHPHRASE-PACKAGE` for export |
-| `version` | integer 1 |
+| `version` | integer 1 or 2 |
 | `projectID` | random UUID |
 | `revision` | new UUID on every save |
 | `kdf` | `{algorithm:"argon2id", version:19, memoryKiB:65536, iterations:3, parallelism:1}` |
@@ -26,11 +26,11 @@ An envelope is UTF-8 JSON with sorted keys. Binary data use Foundation Codable b
 | `manifest` | authenticated encrypted JSON manifest |
 | `objects` | dictionary of opaque file UUIDs to authenticated encrypted bytes |
 
-The password passes through the vendored Argon2id reference implementation, version 19, at exactly 64 MiB / 3 passes / 1 lane, producing a 32-byte wrapping key. Version 1 accepts only those exact parameters, preventing attacker-selected excessive resource consumption. A password is never stored; create/export require at least 12 characters and at most 4096 UTF-8 bytes. The format does not provide password recovery.
+The password passes through the vendored Argon2id reference implementation, version 19, at exactly 64 MiB / 3 passes / 1 lane, producing a 32-byte wrapping key. Both versions accept only those exact parameters, preventing attacker-selected excessive resource consumption. A password is never stored; create/export require at least 12 characters and at most 4096 UTF-8 bytes. The format does not provide password recovery.
 
-The wrapping-key AAD is the UTF-8 string `latchphrase/v1/key/<project UUID>/<base64 salt>`. A wrapped project key is 32 random bytes. The project key encrypts both the manifest and all file objects with CryptoKit AES-256-GCM. The combined format is nonce, ciphertext, and tag. The encrypted manifest contains `name`, `allowedHosts`, and a `files` array with file `id`, relative `path`, and byte `size`.
+The wrapping-key AAD is the UTF-8 string `latchphrase/v1/key/<project UUID>/<base64 salt>`. A wrapped project key is 32 random bytes. The project key encrypts both the manifest and all file objects with CryptoKit AES-256-GCM. The combined format is nonce, ciphertext, and tag. The encrypted manifest contains `name`, `allowedHosts`, and a `files` array with file `id`, relative `path`, and byte `size`. Version 2 additionally requires a `directories` array of relative paths, including empty folders. Version 1 has no directory field. Directory records never appear in the outer envelope. Directory-aware projects require a format-2 reader; older builds reject them. Existing format-1 projects are read without migration until a folder operation adds explicit directory records. The key-wrapping AAD and KDF remain unchanged.
 
-Manifest/file AAD is `latchphrase/v1/<magic>/<project UUID>/<revision UUID>/<base64 salt>/<lowercase SHA256 hex of wrappedKey>/<role>`. Role is `manifest` or `file/<file UUID>`. This binds ciphertext to the project, format, password wrapper, revision, and file identity. Replacing a current object's ciphertext with an older revision fails authentication. Replacing the entire project with a valid older copy cannot be detected without an external trusted monotonic counter; this version does not implement one.
+Manifest/file AAD is `latchphrase/v<version>/<magic>/<project UUID>/<revision UUID>/<base64 salt>/<lowercase SHA256 hex of wrappedKey>/<role>`. Role is `manifest` or `file/<file UUID>`. This binds ciphertext to the project, format, password wrapper, revision, and file identity. Replacing a current object's ciphertext with an older revision fails authentication. Replacing the entire project with a valid older copy cannot be detected without an external trusted monotonic counter; this version does not implement one.
 
 ## Import and export
 
@@ -38,13 +38,13 @@ Manifest/file AAD is `latchphrase/v1/<magic>/<project UUID>/<revision UUID>/<bas
 
 The source of an ordinary file/folder/ZIP import remains unchanged. Encryption is a copy operation; it does not securely erase the original. No export password, keychain credential, recovery key, or device-bound key is included in plaintext. Losing the export password makes that package unusable.
 
-## Version 1 limits and validation
+## Format limits and validation
 
-- File: at most 32 MiB; project plaintext: at most 128 MiB; at most 10,000 files.
+- File: at most 32 MiB; project plaintext: at most 128 MiB; at most 10,000 files and 10,000 directories (including implied ancestors).
 - Encoded envelope: at most 192 MiB; encrypted manifest: at most 8 MiB.
 - Paths: nonempty relative slash-separated paths, at most 64 components and 4096 UTF-8 bytes; each component max 255 bytes. Absolute paths, dot components, backslashes, control characters, empty components, duplicate Unicode case-folded/NFC paths, duplicate file UUIDs, and file/directory collisions are rejected.
 - The store rejects symlink project files and verifies the internal project identity against its filename. Package readers open with whole-path no-follow/nonblocking flags, reject special files and ancestor symlinks, and bound every read even if the source grows. Readers validate the header before Argon2 allocation and authenticate every object before returning a usable session.
-- This first version loads the whole project into memory and re-encrypts the full envelope per save. It is deliberately bounded; streaming large projects, incremental object stores, arbitrary password-parameter migration, and backward-version migrations are not implemented.
+- This first version loads the whole project into memory and re-encrypts the full envelope per save. It is deliberately bounded; streaming large projects, incremental object stores, arbitrary password-parameter migration, and downgrade migrations are not implemented.
 
 ## Session invalidation and device credentials
 

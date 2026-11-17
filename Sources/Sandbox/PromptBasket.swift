@@ -6,7 +6,7 @@ import VaultCore
 struct PromptBasketItem: Identifiable, Equatable, Sendable {
   let id = UUID()
   let fileID: UUID
-  let path: String
+  var path: String
   /// Empty means the entire file, including lines added later.
   let ranges: [ClosedRange<Int>]
 

@@ -66,12 +66,15 @@ struct SourceEditor: NSViewRepresentable {
     coordinator.parent = SourceEditor(text: "", path: "", onChange: { _ in }, onSelection: { _ in })
   }
   func updateNSView(_ scroll: NSScrollView, context: Context) {
+    let changedLanguage = context.coordinator.parent.path != path
     context.coordinator.parent = self
     guard let view = scroll.documentView as? NSTextView else { return }
     view.isEditable = !readOnly
     if view.string != text {
       view.undoManager?.removeAllActions()
       view.string = text
+      context.coordinator.highlight(view)
+    } else if changedLanguage {
       context.coordinator.highlight(view)
     }
   }
