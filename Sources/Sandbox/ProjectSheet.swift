@@ -18,6 +18,7 @@ struct ProjectSheet: View {
   @State private var password = ""
   @State private var confirmation = ""
   @State private var localPassword = ""
+  @State private var deviceAvailability: DeviceUnlockAvailability?
   @State private var remember = false
   @State private var showsNameWhenLocked = true
   @State private var passwordHint = ""
@@ -109,11 +110,9 @@ struct ProjectSheet: View {
           if mode == .create {
             VStack(alignment: .leading, spacing: 6) {
               Toggle(L("Enable device unlock on this Mac"), isOn: $remember).toggleStyle(.checkbox)
-              Text(
-                L("Uses Touch ID or your Mac login when supported. Keep your project password for recovery.")
-              )
-              .font(.system(size: 11)).foregroundStyle(.secondary)
-              .fixedSize(horizontal: false, vertical: true).padding(.leading, 20)
+                .disabled(deviceAvailability?.canEnroll != true || model.busy)
+              DeviceUnlockExplanation(availability: deviceAvailability)
+                .padding(.leading, 20)
             }.frame(maxWidth: .infinity, alignment: .leading).disabled(processing || model.busy)
           }
           if mode == .create || mode == .importPackage {
@@ -154,12 +153,15 @@ struct ProjectSheet: View {
             }
           }
           if mode == .unlock, let id = projectID {
-            Button {
-              model.unlock(id, password: "", useDevice: true)
-            } label: {
-              Label(L("Unlock with Touch ID or Mac login"), systemImage: "touchid")
-            }.buttonStyle(.bordered).padding(.leading, 134)
-              .disabled(!VaultKeychain.isAvailable(projectID: id) || model.busy)
+            VStack(alignment: .leading, spacing: 8) {
+              Button {
+                model.unlock(id, password: "", useDevice: true)
+              } label: {
+                Label(L("Unlock with Touch ID or Mac login"), systemImage: "touchid")
+              }.buttonStyle(.bordered)
+                .disabled(deviceAvailability != .enrolled || model.busy)
+              DeviceUnlockExplanation(availability: deviceAvailability)
+            }
           }
           if let failure {
             ScrollView {
@@ -189,6 +191,14 @@ struct ProjectSheet: View {
     .frame(width: 520).background(Color(nsColor: .windowBackgroundColor))
     .background(HostingWindowReader { hostingWindow = $0 })
     .interactiveDismissDisabled(processing || model.busy)
+    .task(id: model.busy) {
+      guard !model.busy, mode == .create || mode == .unlock else { return }
+      let id = projectID
+      let status = await Task.detached { VaultKeychain.availability(projectID: id) }.value
+      guard !Task.isCancelled else { return }
+      deviceAvailability = status
+      if !status.canEnroll { remember = false }
+    }
     .onAppear {
       name = mode == .newFile ? "untitled.md" : (urls.first?.deletingPathExtension().lastPathComponent ?? "")
       focused = mode == .create || mode == .newFile ? .name : .password

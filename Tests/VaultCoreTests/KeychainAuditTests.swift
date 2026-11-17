@@ -6,6 +6,39 @@ import XCTest
 @testable import VaultCore
 
 final class KeychainAuditTests: XCTestCase {
+  func testAvailabilityDistinguishesMissingCredentialFromKeychainFailureWithoutPrompting() {
+    let cases: [(OSStatus, DeviceUnlockAvailability)] = [
+      (errSecSuccess, .enrolled), (errSecInteractionNotAllowed, .enrolled),
+      (errSecItemNotFound, .notEnrolled),
+      (errSecMissingEntitlement, .unavailable(errSecMissingEntitlement)),
+      (errSecNotAvailable, .unavailable(errSecNotAvailable)),
+      (errSecAuthFailed, .unavailable(errSecAuthFailed)),
+    ]
+    for (status, expected) in cases {
+      let client = KeychainFixture(key: nil)
+      client.copyStatus = status
+      let id = UUID()
+      XCTAssertEqual(VaultKeychain.availability(projectID: id, client: client), expected)
+      XCTAssertEqual(client.lastQuery?[kSecAttrAccount as String] as? String, id.uuidString)
+      XCTAssertEqual(client.lastQuery?[kSecReturnAttributes as String] as? Bool, true)
+      XCTAssertNil(client.lastQuery?[kSecReturnData as String])
+      XCTAssertEqual(client.interactionDisabled, [true])
+      XCTAssertEqual(client.updates, 0)
+      XCTAssertNil(client.key)
+    }
+  }
+
+  func testSandboxIdentityAloneDoesNotQualifyForProtectedKeychainAccess() {
+    XCTAssertFalse(VaultKeychain.hasKeychainIdentity(["com.apple.security.app-sandbox": true]))
+    XCTAssertFalse(VaultKeychain.hasKeychainIdentity(["com.apple.application-identifier": ""]))
+    XCTAssertFalse(VaultKeychain.hasKeychainIdentity(["keychain-access-groups": [""]]))
+    XCTAssertTrue(
+      VaultKeychain.hasKeychainIdentity(["com.apple.application-identifier": "TESTTEAM01.test.app"]))
+    XCTAssertTrue(VaultKeychain.hasKeychainIdentity(["keychain-access-groups": ["TESTTEAM01.test.app"]]))
+    XCTAssertFalse(DeviceUnlockAvailability.unavailable(errSecMissingEntitlement).canEnroll)
+    XCTAssertTrue(DeviceUnlockAvailability.notEnrolled.canEnroll)
+  }
+
   func testFailedReenrollmentPreservesPreviouslyWorkingDeviceKey() throws {
     let oldKey = Data(repeating: 1, count: 32)
     let client = KeychainFixture(key: oldKey)
@@ -76,6 +109,7 @@ private final class KeychainFixture: VaultKeychainClient {
   var lastChanges: [String: Any]?
   var contexts: [LAContext] = []
   var reuseDurations: [TimeInterval] = []
+  var interactionDisabled: [Bool] = []
   init(key: Data?) { self.key = key }
 
   func add(_ attributes: [String: Any]) -> OSStatus {
@@ -93,9 +127,11 @@ private final class KeychainFixture: VaultKeychainClient {
     return errSecSuccess
   }
   func copyMatching(_ query: [String: Any], result: UnsafeMutablePointer<CFTypeRef?>) -> OSStatus {
+    lastQuery = query
     if let context = query[kSecUseAuthenticationContext as String] as? LAContext {
       contexts.append(context)
       reuseDurations.append(context.touchIDAuthenticationAllowableReuseDuration)
+      interactionDisabled.append(context.interactionNotAllowed)
     }
     result.pointee = key as CFTypeRef?
     return copyStatus

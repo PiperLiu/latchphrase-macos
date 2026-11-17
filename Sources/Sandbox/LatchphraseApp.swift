@@ -143,16 +143,8 @@ struct PreferencesView: View {
       }
       LabeledContent(L("Security"), value: L("Locks after 5 minutes of inactivity"))
       LabeledContent(L("Privacy"), value: L("Hides the workspace when inactive"))
-      if model.session != nil {
-        Button(L("Enable device unlock on this Mac")) { model.rememberKey() }
-        Button(L("Remove device unlock")) { model.forgetKey() }
-      }
-      Text(
-        L(
-          "Device unlock requires macOS Keychain support and a suitable application signing identity. Password unlock is always available."
-        )
-      ).font(.caption).foregroundStyle(.secondary)
+      if model.session != nil { DeviceUnlockSettings(model: model) }
       Text("Latchphrase 0.1.0").foregroundStyle(.secondary)
-    }.formStyle(.grouped).frame(width: 540, height: 340).padding(12).id(language)
+    }.formStyle(.grouped).frame(width: 580, height: 440).padding(12).id(language)
   }
 }

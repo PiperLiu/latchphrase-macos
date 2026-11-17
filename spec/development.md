@@ -14,7 +14,7 @@ The package has small, explicit modules: `VaultCore` owns encryption and storage
 | --- | --- |
 | `make format` | Apply the checked-in swift-format rules to first-party Swift files. |
 | `make lint` | Strict format validation, required specs, security surface, entitlements, localization syntax. |
-| `make test` | Run module tests for encryption, import, context selection, transforms, and network policy. |
+| `make test` | Run Swift module tests and Python signing-profile validation tests. |
 | `make check` | Fast required pre-submit gate: lint and tests. |
 | `make app` | Build release executables, embed XPC service/resources, sign, and verify `dist/Latchphrase.app`. |
 | `make validate` | Run the required gate and build the verified signed application. |
@@ -35,6 +35,8 @@ A behavior change includes its affected specification and tests in the same comm
 ## Signing and release
 
 `SIGNING_IDENTITY` defaults to `-` for an ad-hoc local build. Local builds fail closed: the helper has no network entitlement, its caller requirement is `never`, upload capability flags are false, and the UI disables uploads. An identifier-only signature is not treated as authenticated access. Set `SIGNING_IDENTITY` to an available **Developer ID Application** identity to enable explicit encrypted uploads. Packaging verifies the Apple signing anchor and Developer ID certificate extension, requires the same signing team on app and helper, and checks their final signed flags, caller requirement, entitlements, and Hardened Runtime. The main app never receives network permission. The runtime UI also independently validates matching Developer ID identities before contacting the helper.
+
+For protected device unlock, also pass `PROVISIONING_PROFILE_PATH` with the matching macOS profile. The build derives only the app-scoped Keychain entitlements and embeds the profile; missing profiles leave device unlock unavailable, while mismatched profiles fail packaging. See [device unlock](device-unlock.md) for setup, recovery and validation. Developer ID alone does not configure Keychain access.
 
 Developer ID, notarization, stable Keychain identity, and hardware authentication are separate distribution requirements. A local ad-hoc build is not notarized or equivalent to a security-audited release. Production peer authentication and a live remote upload cannot be claimed tested without a suitable identity and actual execution. Do not claim a successful Touch ID test without exercising the system prompt on the target machine.
 

@@ -22,7 +22,12 @@ for bundle in [app, broker]:
 
 main = entitlements(app)
 network = entitlements(broker)
-assert main == {"com.apple.security.app-sandbox": True, "com.apple.security.files.user-selected.read-write": True}, main
+keychain_spec = importlib.util.spec_from_file_location("configure_keychain", Path(__file__).with_name("configure-keychain.py"))
+keychain = importlib.util.module_from_spec(keychain_spec)
+keychain_spec.loader.exec_module(keychain)
+profile = app / "Contents/embedded.provisionprofile"
+expected_main = keychain.signed_profile_entitlements(app, app, profile) if profile.is_file() else keychain.BASE
+assert main == expected_main, "Unexpected main-app entitlements."
 module_spec = importlib.util.spec_from_file_location("configure_peer", Path(__file__).with_name("configure-peer.py"))
 peer = importlib.util.module_from_spec(module_spec)
 module_spec.loader.exec_module(peer)

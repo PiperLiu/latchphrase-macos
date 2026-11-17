@@ -6,6 +6,7 @@ These documents describe the current implementation. Changes to behavior, format
 | --- | --- | --- |
 | [features](features.md) | Eleven requested outcomes and their delivery status | All targets |
 | [security](security.md) | Assets, adversaries, guarantees and limitations | VaultCore, entitlements, UI lifecycle |
+| [device unlock](device-unlock.md) | Keychain state, enrollment lifecycle and provisioning | VaultCore, native UI, packaging |
 | [storage](storage.md) | Versioned encrypted format and passwords | VaultCore |
 | [project properties](project-properties.md) | Locked names, password hints and atomic settings | VaultCore, Sources/Sandbox |
 | [file management](file-management.md) | Encrypted folders, rename/move, navigator drag capabilities | VaultCore, Sources/Sandbox |

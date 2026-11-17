@@ -35,6 +35,15 @@ struct WorkspaceView: View {
 
   var body: some View {
     VStack(spacing: 0) {
+      if let issue = model.deviceUnlockIssue, model.workspaceVisible {
+        HStack(alignment: .top, spacing: 12) {
+          Label(issue, systemImage: "exclamationmark.triangle")
+            .font(.callout).fixedSize(horizontal: false, vertical: true)
+          Spacer(minLength: 8)
+          Button(L("Dismiss")) { model.deviceUnlockIssue = nil }
+        }.padding(12).background(Color.orange.opacity(0.12))
+        Divider()
+      }
       if model.shielded && model.session != nil {
         VStack(spacing: 14) {
           Image(systemName: "lock.shield").font(.system(size: 42, weight: .light))

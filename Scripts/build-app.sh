@@ -4,7 +4,10 @@ cd "$(dirname "$0")/.."
 export CLANG_MODULE_CACHE_PATH="$PWD/.build/cache"
 export SWIFTPM_MODULECACHE_OVERRIDE="$PWD/.build/cache"
 CONFIGURATION="${CONFIGURATION:-release}"
+# Checkout-local choices stay in .git/config, never in the shared Xcode project.
+SIGNING_IDENTITY="${SIGNING_IDENTITY:-$(git config --local --get latchphrase.signingIdentity || true)}"
 SIGNING_IDENTITY="${SIGNING_IDENTITY:--}"
+export PROVISIONING_PROFILE_PATH="${PROVISIONING_PROFILE_PATH:-$(git config --local --get latchphrase.provisioningProfile || true)}"
 ./Scripts/swift.sh build -c "$CONFIGURATION" -Xswiftc -warnings-as-errors
 BINARY_PATH="$(./Scripts/swift.sh build -c "$CONFIGURATION" --show-bin-path)"
 mkdir -p dist
@@ -43,7 +46,8 @@ codesign --force --sign "$SIGNING_IDENTITY" --options runtime --entitlements Con
 # Only a verified Developer ID enables the network entitlement and authenticated caller requirement.
 python3 Scripts/configure-peer.py "$BROKER" "$APP" "$STAGING/NetworkBroker.entitlements"
 codesign --force --sign "$SIGNING_IDENTITY" --options runtime --entitlements "$STAGING/NetworkBroker.entitlements" "$BROKER"
-codesign --force --sign "$SIGNING_IDENTITY" --options runtime --entitlements Config/Sandbox.entitlements "$APP"
+python3 Scripts/configure-keychain.py "$BROKER" "$APP" "$STAGING/Sandbox.entitlements"
+codesign --force --sign "$SIGNING_IDENTITY" --options runtime --entitlements "$STAGING/Sandbox.entitlements" "$APP"
 python3 Scripts/check-bundle.py "$APP"
 DESTINATION="${APP_DESTINATION:-$PWD/dist/Latchphrase.app}"
 if [[ "$DESTINATION" != /*.app ]]; then

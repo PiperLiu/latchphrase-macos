@@ -324,3 +324,23 @@
 "Enter a project name of up to 512 UTF-8 bytes, without control characters." = "请输入项目名称，最多 512 个 UTF-8 字节，不得包含换行或控制字符。";
 
 "Use a password hint of up to 128 characters on one line." = "密码提示请使用单行文字，最多 128 个字符，不得包含控制字符。";
+
+"This build cannot use protected device keys. Use your project password; device unlock needs a properly signed and provisioned app." = "当前版本未配置本机解锁所需的签名和授权。请使用项目密码；安装支持本机解锁的版本后可重新启用。";
+
+"No device key is saved for this project. Unlock with your project password, then enable device unlock in Settings." = "此项目尚未保存本机密钥。请先用项目密码解锁，再到设置中启用本机解锁。";
+
+"Device authentication was canceled. Try again or use your project password." = "已取消本机身份验证。请重试或使用项目密码。";
+
+"The Mac Keychain is currently unavailable. Unlock your Mac and try again, or use your project password." = "Mac 钥匙串暂时不可用。请解锁 Mac 后重试，或使用项目密码。";
+
+"Checking device unlock…" = "正在检查本机解锁…";
+
+"Device unlock is enabled. Your Mac will ask you to authenticate each time." = "本机解锁已启用。每次解锁时，Mac 都会要求验证身份。";
+
+"Check again" = "重新检查";
+
+"Unlock encrypted project" = "解锁加密项目";
+
+"Dismiss" = "关闭提示";
+
+"No device key is saved for this project. Enable device unlock to save a protected key on this Mac." = "此项目尚未保存本机密钥。启用后，密钥将受保护地保存在这台 Mac 的钥匙串中。";

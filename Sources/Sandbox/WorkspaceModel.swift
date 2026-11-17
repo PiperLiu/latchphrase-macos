@@ -11,6 +11,7 @@ import VaultCore
 final class WorkspaceModel: ObservableObject {
   static let shared = WorkspaceModel()
   let store: VaultStore
+  private let saveDeviceKey: @Sendable (Data, UUID) throws -> Void
   let broker = BrokerClient()
   let operation = OperationMonitor()
   var uploadTask: Task<Void, Never>?
@@ -32,6 +33,7 @@ final class WorkspaceModel: ObservableObject {
   }
   private(set) var pendingSecurityLock = false
   @Published var error: String?
+  @Published var deviceUnlockIssue: String?
   @Published var notice = ""
   @Published var shielded = false {
     didSet { if shielded { promptReview = nil; dragTicket = nil } }
@@ -62,7 +64,13 @@ final class WorkspaceModel: ObservableObject {
     return value
   }
 
-  init(rootURL: URL? = nil) {
+  init(
+    rootURL: URL? = nil,
+    saveDeviceKey: @escaping @Sendable (Data, UUID) throws -> Void = {
+      try VaultKeychain.save(key: $0, projectID: $1)
+    }
+  ) {
+    self.saveDeviceKey = saveDeviceKey
     let root =
       rootURL
       ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
@@ -79,6 +87,7 @@ final class WorkspaceModel: ObservableObject {
   func install(_ value: VaultSession) {
     guard !pendingSecurityLock else { refresh(); return }
     textEligibility = [:]
+    deviceUnlockIssue = nil
     navigatorPath = nil; expandedDirectories = []; dragTicket = nil
     session = value; openIDs = []; selectedID = nil; promptSelections = []; promptReview = nil;
     networkEvents = []
@@ -108,9 +117,15 @@ final class WorkspaceModel: ObservableObject {
             name: name, password: password, files: files,
             showsNameWhenLocked: showsNameWhenLocked, passwordHint: passwordHint, progress: progress)
         }.value
+        var enrollmentIssue: String?
+        if remember, !pendingSecurityLock {
+          enrollmentIssue = await enrollDeviceKey(
+            key: result.deviceKey, projectID: result.id, progress: progress)
+        }
         install(result)
         if remember, session?.id == result.id, !pendingSecurityLock {
-          await enrollDeviceKey(key: result.deviceKey, projectID: result.id, progress: progress)
+          deviceUnlockIssue = enrollmentIssue
+          if enrollmentIssue == nil { notice = L("Device unlock enabled.") }
         }
       } catch { self.error = importErrorMessage(error, includeLocation: !shielded) }
       busy = false
@@ -120,12 +135,13 @@ final class WorkspaceModel: ObservableObject {
     guard promptReview == nil, !busy, !pendingSecurityLock else { return }
     busy = true
     let vaultStore = store
+    let reason = L("Unlock encrypted project")
     let progress = operation.begin(useDevice ? .waitingForDevice : .readingVault)
     Task {
       do {
         let result = try await Task.detached {
           if useDevice {
-            let key = try VaultKeychain.load(projectID: id, reason: "Unlock encrypted project")
+            let key = try VaultKeychain.load(projectID: id, reason: reason)
             return try vaultStore.unlock(id: id, key: key, progress: progress)
           }
           return try vaultStore.unlock(id: id, password: password, progress: progress)
@@ -227,7 +243,8 @@ final class WorkspaceModel: ObservableObject {
     session?.clear()
     session = nil; selectedID = nil; openIDs = []; text = ""; promptSelections = []; selectedRanges = []
     navigatorPath = nil; expandedDirectories = []; dragTicket = nil
-    networkEvents = []; notice = ""; error = nil; shielded = !(NSApp?.isActive ?? false); inspector = false
+    networkEvents = []; notice = ""; error = nil; deviceUnlockIssue = nil;
+    shielded = !(NSApp?.isActive ?? false); inspector = false
     pendingSecurityLock = false
     SecureClipboard.clearOwned(); refresh()
     return true
@@ -259,18 +276,26 @@ final class WorkspaceModel: ObservableObject {
     guard promptReview == nil, !busy, !pendingSecurityLock, let session else { return }
     busy = true
     let key = session.deviceKey; let id = session.id
+    deviceUnlockIssue = nil
     Task {
-      await enrollDeviceKey(key: key, projectID: id); busy = false
+      let issue = await enrollDeviceKey(key: key, projectID: id)
+      if !pendingSecurityLock, self.session?.id == id {
+        deviceUnlockIssue = issue
+        if issue == nil { notice = L("Device unlock enabled.") }
+      }
+      busy = false
     }
   }
-  private func enrollDeviceKey(key: Data, projectID: UUID, progress: ProgressHandler? = nil) async {
+  private func enrollDeviceKey(key: Data, projectID: UUID, progress: ProgressHandler? = nil) async -> String?
+  {
     let report = progress ?? operation.begin(.waitingForDevice)
     report(WorkProgress(.waitingForDevice))
     do {
-      try await Task.detached { try VaultKeychain.save(key: key, projectID: projectID) }.value
-      if !pendingSecurityLock { notice = L("Device unlock enabled.") }
+      let saveKey = saveDeviceKey
+      try await Task.detached { try saveKey(key, projectID) }.value
+      return nil
     } catch {
-      self.error =
+      return
         L("Device unlock could not be enabled. Your project password still works.") + "\n"
         + L(error.localizedDescription)
     }
@@ -281,7 +306,7 @@ final class WorkspaceModel: ObservableObject {
     Task {
       do {
         try await Task.detached { try VaultKeychain.remove(projectID: id) }.value
-        if !pendingSecurityLock { notice = L("Device unlock removed.") }
+        if !pendingSecurityLock { notice = L("Device unlock removed."); deviceUnlockIssue = nil }
       } catch { self.error = importErrorMessage(error, includeLocation: !shielded) }
       busy = false
     }

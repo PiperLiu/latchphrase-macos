@@ -20,6 +20,7 @@ lint:
 
 test:
 	./Scripts/swift.sh test
+	python3 -m unittest discover -s Tests/BuildToolsTests
 
 check: lint test
 

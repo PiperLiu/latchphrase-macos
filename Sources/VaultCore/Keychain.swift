@@ -4,8 +4,31 @@ import Security
 
 public struct VaultKeychainError: Error, LocalizedError {
   public let status: OSStatus
+  public init(status: OSStatus) { self.status = status }
   public var errorDescription: String? {
-    "Device unlock is unavailable (Keychain \(status)). Keep using your project password."
+    switch status {
+    case errSecMissingEntitlement:
+      "This build cannot use protected device keys. Use your project password; device unlock needs a properly signed and provisioned app."
+    case errSecItemNotFound:
+      "No device key is saved for this project. Unlock with your project password, then enable device unlock in Settings."
+    case errSecUserCanceled:
+      "Device authentication was canceled. Try again or use your project password."
+    case errSecNotAvailable, errSecInteractionNotAllowed:
+      "The Mac Keychain is currently unavailable. Unlock your Mac and try again, or use your project password."
+    default:
+      "Device unlock is unavailable (Keychain \(status)). Keep using your project password."
+    }
+  }
+}
+
+public enum DeviceUnlockAvailability: Equatable, Sendable {
+  case readyToEnroll, notEnrolled, enrolled, unavailable(OSStatus)
+
+  public var canEnroll: Bool {
+    switch self {
+    case .readyToEnroll, .notEnrolled, .enrolled: true
+    case .unavailable: false
+    }
   }
 }
 
@@ -81,16 +104,44 @@ public enum VaultKeychain {
     }
   }
 
-  public static func isAvailable(projectID: UUID) -> Bool {
+  /// Read-only, noninteractive preflight. A missing item is distinct from an unsupported build.
+  public static func availability(projectID: UUID? = nil) -> DeviceUnlockAvailability {
+    var code: SecCode?
+    var staticCode: SecStaticCode?
+    var information: CFDictionary?
+    guard SecCodeCopySelf([], &code) == errSecSuccess, let code,
+      SecCodeCopyStaticCode(code, [], &staticCode) == errSecSuccess, let staticCode,
+      SecCodeCopySigningInformation(staticCode, SecCSFlags(rawValue: kSecCSSigningInformation), &information)
+        == errSecSuccess,
+      let info = information as? [String: Any],
+      let entitlements = info[kSecCodeInfoEntitlementsDict as String] as? [String: Any],
+      hasKeychainIdentity(entitlements)
+    else { return .unavailable(errSecMissingEntitlement) }
+    guard let projectID else { return .readyToEnroll }
+    return availability(projectID: projectID, client: SystemVaultKeychainClient())
+  }
+
+  static func hasKeychainIdentity(_ entitlements: [String: Any]) -> Bool {
+    if let identifier = entitlements["com.apple.application-identifier"] as? String, !identifier.isEmpty {
+      return true
+    }
+    return (entitlements["keychain-access-groups"] as? [String])?.contains { !$0.isEmpty } == true
+  }
+
+  static func availability(projectID: UUID, client: any VaultKeychainClient) -> DeviceUnlockAvailability {
     let context = LAContext()
     context.interactionNotAllowed = true
+    defer { context.invalidate() }
     var attributes = query(projectID)
     attributes[kSecUseAuthenticationContext as String] = context
     attributes[kSecReturnAttributes as String] = true
     attributes[kSecMatchLimit as String] = kSecMatchLimitOne
-    let status = SecItemCopyMatching(attributes as CFDictionary, nil)
-    context.invalidate()
-    return status == errSecSuccess || status == errSecInteractionNotAllowed
+    var result: CFTypeRef?
+    switch client.copyMatching(attributes, result: &result) {
+    case errSecSuccess, errSecInteractionNotAllowed: return .enrolled
+    case errSecItemNotFound: return .notEnrolled
+    case let status: return .unavailable(status)
+    }
   }
 }
 

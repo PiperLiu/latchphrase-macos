@@ -324,3 +324,23 @@
 "Enter a project name of up to 512 UTF-8 bytes, without control characters." = "Enter a project name of up to 512 UTF-8 bytes, without control characters.";
 
 "Use a password hint of up to 128 characters on one line." = "Use a password hint of up to 128 characters on one line.";
+
+"This build cannot use protected device keys. Use your project password; device unlock needs a properly signed and provisioned app." = "This build cannot use protected device keys. Use your project password; device unlock needs a properly signed and provisioned app.";
+
+"No device key is saved for this project. Unlock with your project password, then enable device unlock in Settings." = "No device key is saved for this project. Unlock with your project password, then enable device unlock in Settings.";
+
+"Device authentication was canceled. Try again or use your project password." = "Device authentication was canceled. Try again or use your project password.";
+
+"The Mac Keychain is currently unavailable. Unlock your Mac and try again, or use your project password." = "The Mac Keychain is currently unavailable. Unlock your Mac and try again, or use your project password.";
+
+"Checking device unlock…" = "Checking device unlock…";
+
+"Device unlock is enabled. Your Mac will ask you to authenticate each time." = "Device unlock is enabled. Your Mac will ask you to authenticate each time.";
+
+"Check again" = "Check again";
+
+"Unlock encrypted project" = "Unlock encrypted project";
+
+"Dismiss" = "Dismiss";
+
+"No device key is saved for this project. Enable device unlock to save a protected key on this Mac." = "No device key is saved for this project. Enable device unlock to save a protected key on this Mac.";
