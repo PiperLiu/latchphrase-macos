@@ -92,7 +92,8 @@ final class WorkspaceModel: ObservableObject {
     refresh()
   }
   func create(
-    name: String, password: String, urls: [URL], remember: Bool, options: ImportOptions = ImportOptions()
+    name: String, password: String, urls: [URL], remember: Bool, options: ImportOptions = ImportOptions(),
+    showsNameWhenLocked: Bool = true, passwordHint: String = ""
   ) {
     guard promptReview == nil, !busy, !pendingSecurityLock else { return }
     busy = true
@@ -103,7 +104,9 @@ final class WorkspaceModel: ObservableObject {
         let result = try await Task.detached {
           let imported = try FileImporter.load(urls: urls, options: options, progress: progress)
           let files = imported.map { VaultFile(path: $0.path, data: $0.data) }
-          return try vaultStore.create(name: name, password: password, files: files, progress: progress)
+          return try vaultStore.create(
+            name: name, password: password, files: files,
+            showsNameWhenLocked: showsNameWhenLocked, passwordHint: passwordHint, progress: progress)
         }.value
         install(result)
         if remember, session?.id == result.id, !pendingSecurityLock {
@@ -132,7 +135,10 @@ final class WorkspaceModel: ObservableObject {
       busy = false
     }
   }
-  func importPackage(url: URL, password: String, localPassword: String) {
+  func importPackage(
+    url: URL, password: String, localPassword: String,
+    showsNameWhenLocked: Bool = true, passwordHint: String = ""
+  ) {
     guard promptReview == nil, !busy, !pendingSecurityLock else { return }
     busy = true
     let vaultStore = store
@@ -143,7 +149,7 @@ final class WorkspaceModel: ObservableObject {
           let data = try VaultStore.readPackage(at: url, progress: progress)
           return try vaultStore.importPackage(
             data, password: password, localPassword: localPassword.isEmpty ? nil : localPassword,
-            progress: progress)
+            showsNameWhenLocked: showsNameWhenLocked, passwordHint: passwordHint, progress: progress)
         }.value
         install(result)
       } catch { self.error = importErrorMessage(error, includeLocation: !shielded) }

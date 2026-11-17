@@ -5,11 +5,13 @@ enum ProjectFileOperation: Sendable {
   case newFile(String)
   case newFolder(String)
   case relocate(String, String)
+  case properties(name: String, showsName: Bool, hint: String)
 
   var destination: String {
     switch self {
     case .newFile(let path), .newFolder(let path): path
     case .relocate(_, let path): path
+    case .properties: ""
     }
   }
 
@@ -18,6 +20,10 @@ enum ProjectFileOperation: Sendable {
     case .newFile(let path): try session.add(path: path, data: Data())
     case .newFolder(let path): try session.addDirectory(path: path)
     case .relocate(let path, let target): try session.relocate(path: path, to: target)
+    case .properties(let name, let showsName, let hint):
+      try VaultProjectMetadata.validateName(name)
+      try VaultProjectMetadata.validateHint(hint)
+      session.name = name; session.showsNameWhenLocked = showsName; session.passwordHint = hint
     }
   }
 }
@@ -78,15 +84,20 @@ extension WorkspaceModel {
         if let path = byID[promptSelections[index].fileID] { promptSelections[index].path = path }
       }
       if !pendingSecurityLock {
-        navigatorPath = action.destination; reveal(action.destination)
-        expandedDirectories.formIntersection(candidate.allDirectories)
+        if case .properties = action {
+          notice = L("Project settings saved.")
+        } else {
+          navigatorPath = action.destination; reveal(action.destination)
+          expandedDirectories.formIntersection(candidate.allDirectories)
+          notice = L("Project files saved.")
+        }
         if case .newFile = action,
           let file = candidate.files.first(where: { $0.path == action.destination })
         {
           selectedID = file.id; openIDs.append(file.id); text = ""; selectedRanges = []
         }
-        notice = L("Project files saved.")
       }
+      refresh()
       busy = false
       return true
     } catch {

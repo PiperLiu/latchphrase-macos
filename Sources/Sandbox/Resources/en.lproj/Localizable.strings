@@ -302,3 +302,25 @@
 "Use a name without /. Use Move to change folders." = "Use a name without /. Use Move to change folders.";
 
 "Choose a different folder outside the item being moved." = "Choose a different folder outside the item being moved.";
+
+"Show project name when locked" = "Show project name when locked";
+
+"Password hint (optional)" = "Password hint (optional)";
+
+"A few keywords to help you remember" = "A few keywords to help you remember";
+
+"Visible names and password hints are stored unencrypted on this Mac. Do not include your password or sensitive information. They are not included in exported packages." = "Visible names and password hints are stored unencrypted on this Mac. Do not include your password or sensitive information. They are not included in exported packages.";
+
+"Project settings" = "Project settings";
+
+"Save changes" = "Save changes";
+
+"Project settings saved." = "Project settings saved.";
+
+"Password hint" = "Password hint";
+
+"Project contents stay encrypted. You choose whether names and password hints are visible while locked." = "Project contents stay encrypted. You choose whether names and password hints are visible while locked.";
+
+"Enter a project name of up to 512 UTF-8 bytes, without control characters." = "Enter a project name of up to 512 UTF-8 bytes, without control characters.";
+
+"Use a password hint of up to 128 characters on one line." = "Use a password hint of up to 128 characters on one line.";

@@ -9,6 +9,7 @@ struct WorkspaceView: View {
   @StateObject private var filePanel = FilePanelCoordinator()
   @State private var hostingWindow: NSWindow?
   @State private var sheet: SheetRequest?
+  @State private var settings: SettingsRequest?
   @State private var fileAction: FileActionRequest?
   @State private var rootTargeted = false
   @State private var search = ""
@@ -25,6 +26,11 @@ struct WorkspaceView: View {
     var urls: [URL] = []
     var projectID: UUID?
     var packageURL: URL?
+  }
+
+  struct SettingsRequest: Identifiable {
+    let id: UUID
+    let generation: UInt64
   }
 
   var body: some View {
@@ -66,6 +72,9 @@ struct WorkspaceView: View {
         mode: value.mode, model: model, urls: value.urls, projectID: value.projectID,
         packageURL: value.packageURL)
     }
+    .sheet(item: $settings) { request in
+      ProjectSettingsSheet(model: model, projectID: request.id, generation: request.generation)
+    }
     .sheet(item: $fileAction) { request in FileActionSheet(request: request, model: model) }
     .sheet(item: $model.promptReview) { snapshot in
       PromptReviewSheet(model: model, snapshot: snapshot)
@@ -81,10 +90,12 @@ struct WorkspaceView: View {
     }
     .onOpenURL { route([$0]) }
     .onChange(of: model.shielded) { _, hidden in
-      if hidden { filePanel.cancel(); sheet = nil; fileAction = nil; showNetwork = false; search = "" }
+      if hidden {
+        filePanel.cancel(); sheet = nil; fileAction = nil; settings = nil; showNetwork = false; search = ""
+      }
     }
     .onChange(of: model.session?.id) { _, _ in
-      search = ""
+      search = ""; settings = nil
     }
     .onDisappear { filePanel.cancel() }
     .id(language)
@@ -133,6 +144,13 @@ struct WorkspaceView: View {
           } label: {
             Label(L("Export project"), systemImage: "square.and.arrow.up")
           }.help(L("Export project")).disabled(model.busy || model.promptReview != nil)
+          Button {
+            if let id = model.session?.id, !model.pendingSecurityLock {
+              settings = SettingsRequest(id: id, generation: model.securityGeneration)
+            }
+          } label: {
+            Label(L("Project settings"), systemImage: "slider.horizontal.3")
+          }.help(L("Project settings")).disabled(model.busy || model.promptReview != nil)
         }
       }
     }
@@ -164,8 +182,12 @@ struct WorkspaceView: View {
         Label(L("On this Mac"), systemImage: "internaldrive")
           .font(.system(size: 13, weight: .medium)).frame(maxWidth: .infinity, alignment: .leading)
           .padding(10).background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 6))
-        Text(L("Project names and contents stay encrypted until you unlock them."))
-          .font(.system(size: 12)).foregroundStyle(.secondary).lineSpacing(3)
+        Text(
+          L(
+            "Project contents stay encrypted. You choose whether names and password hints are visible while locked."
+          )
+        )
+        .font(.system(size: 12)).foregroundStyle(.secondary).lineSpacing(3)
         Spacer()
         Label(L("Private project workspace"), systemImage: "lock.shield")
           .font(.system(size: 11)).foregroundStyle(.secondary)
@@ -213,8 +235,14 @@ struct WorkspaceView: View {
                     Image(systemName: "lock.doc").font(.system(size: 22, weight: .regular)).foregroundStyle(
                       .secondary)
                     VStack(alignment: .leading, spacing: 5) {
-                      Text(L("Locked project") + " · " + project.id.uuidString.prefix(6))
-                        .font(.system(size: 13, weight: .medium))
+                      Text(
+                        project.displayName ?? (L("Locked project") + " · " + project.id.uuidString.prefix(6))
+                      )
+                      .font(.system(size: 13, weight: .medium)).lineLimit(2).truncationMode(.middle)
+                      if project.displayName != nil {
+                        Text(String(project.id.uuidString.prefix(6))).font(.system(size: 10).monospaced())
+                          .foregroundStyle(.tertiary)
+                      }
                       Text(project.modified.formatted(date: .abbreviated, time: .shortened))
                         .font(.system(size: 11)).foregroundStyle(.secondary)
                     }

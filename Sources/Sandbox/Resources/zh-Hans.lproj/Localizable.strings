@@ -302,3 +302,25 @@
 "Use a name without /. Use Move to change folders." = "名称中不能包含 /。如需更换文件夹，请使用“移动到”。";
 
 "Choose a different folder outside the item being moved." = "请选择其他文件夹，不能移入自身或子文件夹。";
+
+"Show project name when locked" = "锁定时显示项目名称";
+
+"Password hint (optional)" = "密码提示（可选）";
+
+"A few keywords to help you remember" = "用几个关键词帮助你回忆密码";
+
+"Visible names and password hints are stored unencrypted on this Mac. Do not include your password or sensitive information. They are not included in exported packages." = "公开的名称和密码提示会以未加密的形式保存在这台 Mac 上。请勿填写密码或敏感信息。导出包不会携带这些公开信息。";
+
+"Project settings" = "项目设置";
+
+"Save changes" = "保存更改";
+
+"Project settings saved." = "项目设置已保存。";
+
+"Password hint" = "密码提示";
+
+"Project contents stay encrypted. You choose whether names and password hints are visible while locked." = "项目内容始终加密保存。你可以选择锁定时是否显示名称，并设置密码提示。";
+
+"Enter a project name of up to 512 UTF-8 bytes, without control characters." = "请输入项目名称，最多 512 个 UTF-8 字节，不得包含换行或控制字符。";
+
+"Use a password hint of up to 128 characters on one line." = "密码提示请使用单行文字，最多 128 个字符，不得包含控制字符。";

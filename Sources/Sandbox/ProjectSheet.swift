@@ -19,6 +19,8 @@ struct ProjectSheet: View {
   @State private var confirmation = ""
   @State private var localPassword = ""
   @State private var remember = false
+  @State private var showsNameWhenLocked = true
+  @State private var passwordHint = ""
   @State private var processing = false
   @State private var respectGitignore = true
   @State private var excludeGitMetadata = true
@@ -39,120 +41,139 @@ struct ProjectSheet: View {
   }
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
-      VStack(alignment: .leading, spacing: 22) {
-        HStack(spacing: 12) {
-          Image(systemName: symbol).font(.system(size: 25, weight: .regular))
-            .foregroundStyle(.secondary).frame(width: 32)
-            .accessibilityHidden(true)
-          Text(title).font(.system(size: 17, weight: .semibold))
-        }
+      ScrollView {
+        VStack(alignment: .leading, spacing: 22) {
+          HStack(spacing: 12) {
+            Image(systemName: symbol).font(.system(size: 25, weight: .regular))
+              .foregroundStyle(.secondary).frame(width: 32)
+              .accessibilityHidden(true)
+            Text(title).font(.system(size: 17, weight: .semibold))
+          }
 
-        VStack(alignment: .leading, spacing: 14) {
-          if mode == .create || mode == .importFiles {
-            if mode == .create {
-              formRow(L("Project name"), field: .name) {
-                TextField("", text: $name).focused($focused, equals: .name)
-                  .accessibilityLabel(L("Project name"))
-              }
-            }
-            if !urls.isEmpty {
-              formRow(L("Import")) {
-                Text(urls.map(\.lastPathComponent).joined(separator: ", "))
-                  .font(.callout).foregroundStyle(.secondary).lineLimit(2)
-                  .frame(maxWidth: .infinity, alignment: .leading)
+          if mode == .unlock, let project = model.projects.first(where: { $0.id == projectID }) {
+            VStack(alignment: .leading, spacing: 8) {
+              Text(project.displayName ?? (L("Locked project") + " · " + project.id.uuidString.prefix(6)))
+                .font(.headline).fixedSize(horizontal: false, vertical: true)
+              if let hint = project.passwordHint {
+                Text(L("Password hint")).font(.system(size: 12, weight: .medium)).foregroundStyle(.secondary)
+                Text(hint).fixedSize(horizontal: false, vertical: true)
               }
             }
           }
-          if mode == .newFile {
-            formRow(L("File path"), field: .name) {
-              TextField("notes/ideas.md", text: $name).focused($focused, equals: .name)
-                .accessibilityLabel(L("File path"))
-            }
-            fieldHelp(L("Use / to create folders. Your new document is encrypted immediately."))
-          } else if mode != .importFiles {
-            formRow(mode == .exportPackage ? L("Export password") : L("Password"), field: .password) {
-              SecureField("", text: $password).focused($focused, equals: .password)
-                .accessibilityLabel(mode == .exportPackage ? L("Export password") : L("Password"))
-            }
-            if mode == .create || mode == .exportPackage {
-              formRow(L("Confirm password"), field: .confirmation) {
-                SecureField("", text: $confirmation).focused($focused, equals: .confirmation)
-                  .accessibilityLabel(L("Confirm password"))
+          VStack(alignment: .leading, spacing: 14) {
+            if mode == .create || mode == .importFiles {
+              if mode == .create {
+                formRow(L("Project name"), field: .name) {
+                  TextField("", text: $name).focused($focused, equals: .name)
+                    .accessibilityLabel(L("Project name"))
+                }
               }
-              if fieldError(.password) == nil {
-                fieldHelp(L("Use at least 12 characters. A long, unique passphrase works best."))
+              if !urls.isEmpty {
+                formRow(L("Import")) {
+                  Text(urls.map(\.lastPathComponent).joined(separator: ", "))
+                    .font(.callout).foregroundStyle(.secondary).lineLimit(2)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
               }
             }
-            if mode == .importPackage {
-              formRow(L("New local password (optional)"), field: .localPassword) {
-                SecureField("", text: $localPassword).focused($focused, equals: .localPassword)
-                  .accessibilityLabel(L("New local password (optional)"))
+            if mode == .newFile {
+              formRow(L("File path"), field: .name) {
+                TextField("notes/ideas.md", text: $name).focused($focused, equals: .name)
+                  .accessibilityLabel(L("File path"))
               }
-              fieldHelp(L("Leave blank to use the package password for this local project."))
+              fieldHelp(L("Use / to create folders. Your new document is encrypted immediately."))
+            } else if mode != .importFiles {
+              formRow(mode == .exportPackage ? L("Export password") : L("Password"), field: .password) {
+                SecureField("", text: $password).focused($focused, equals: .password)
+                  .accessibilityLabel(mode == .exportPackage ? L("Export password") : L("Password"))
+              }
+              if mode == .create || mode == .exportPackage {
+                formRow(L("Confirm password"), field: .confirmation) {
+                  SecureField("", text: $confirmation).focused($focused, equals: .confirmation)
+                    .accessibilityLabel(L("Confirm password"))
+                }
+                if fieldError(.password) == nil {
+                  fieldHelp(L("Use at least 12 characters. A long, unique passphrase works best."))
+                }
+              }
+              if mode == .importPackage {
+                formRow(L("New local password (optional)"), field: .localPassword) {
+                  SecureField("", text: $localPassword).focused($focused, equals: .localPassword)
+                    .accessibilityLabel(L("New local password (optional)"))
+                }
+                fieldHelp(L("Leave blank to use the package password for this local project."))
+              }
             }
-          }
-        }.disabled(processing || model.busy)
-
-        if [.create, .importFiles].contains(mode), !urls.isEmpty {
-          VStack(alignment: .leading, spacing: 9) {
-            Toggle(L("Skip files matched by .gitignore"), isOn: $respectGitignore)
-            Toggle(L("Skip .git metadata"), isOn: $excludeGitMetadata)
-            Text(
-              L(
-                "Uses .gitignore files inside selected folders or ZIPs. Git's tracked-file status and global ignore settings are not used. ZIPs are validated before filtering."
-              )
-            )
-            .font(.system(size: 11)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
           }.disabled(processing || model.busy)
-        }
-        if mode == .create {
-          VStack(alignment: .leading, spacing: 8) {
-            Toggle(L("Enable device unlock on this Mac"), isOn: $remember).toggleStyle(.checkbox).disabled(
-              model.busy)
-            Text(
-              L("Uses Touch ID or your Mac login when supported. Keep your project password for recovery.")
-            )
-            .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-          }.padding(.leading, 134)
-          if !urls.isEmpty {
-            Label(L("Import copies files. It does not remove the original files."), systemImage: "doc.on.doc")
-              .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+
+          if mode == .create || mode == .importPackage {
+            ProjectDisclosureFields(showsName: $showsNameWhenLocked, hint: $passwordHint)
+              .disabled(processing || model.busy)
           }
-        }
-        if mode == .exportPackage {
-          HStack(alignment: .top, spacing: 10) {
-            Image(systemName: "exclamationmark.lock").foregroundStyle(.orange)
-              .font(.system(size: 17)).accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 6) {
-              Text(L("There is no password reset for an exported package.")).font(.callout.weight(.medium))
+          if [.create, .importFiles].contains(mode), !urls.isEmpty {
+            VStack(alignment: .leading, spacing: 9) {
+              Toggle(L("Skip files matched by .gitignore"), isOn: $respectGitignore)
+              Toggle(L("Skip .git metadata"), isOn: $excludeGitMetadata)
               Text(
                 L(
-                  "The export has a fresh encryption key. Device unlock and the original project password cannot recover it."
+                  "Uses .gitignore files inside selected folders or ZIPs. Git's tracked-file status and global ignore settings are not used. ZIPs are validated before filtering."
                 )
               )
-              .font(.callout).foregroundStyle(.secondary)
-            }.fixedSize(horizontal: false, vertical: true)
+              .font(.system(size: 11)).foregroundStyle(.secondary).fixedSize(
+                horizontal: false, vertical: true)
+            }.disabled(processing || model.busy)
           }
-        }
-        if mode == .unlock, let id = projectID {
-          Button {
-            model.unlock(id, password: "", useDevice: true)
-          } label: {
-            Label(L("Unlock with Touch ID or Mac login"), systemImage: "touchid")
-          }.buttonStyle(.bordered).padding(.leading, 134)
-            .disabled(!VaultKeychain.isAvailable(projectID: id) || model.busy)
-        }
-        if let failure {
-          ScrollView {
-            Label(failure, systemImage: "exclamationmark.circle.fill")
-              .font(.callout).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true)
-              .frame(maxWidth: .infinity, alignment: .leading)
-          }.frame(maxHeight: 120)
-        }
-        if processing || model.busy {
-          OperationProgressView(monitor: model.operation, showPath: !model.shielded)
-        }
-      }.padding(24)
+          if mode == .create {
+            VStack(alignment: .leading, spacing: 8) {
+              Toggle(L("Enable device unlock on this Mac"), isOn: $remember).toggleStyle(.checkbox).disabled(
+                model.busy)
+              Text(
+                L("Uses Touch ID or your Mac login when supported. Keep your project password for recovery.")
+              )
+              .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }.padding(.leading, 134)
+            if !urls.isEmpty {
+              Label(
+                L("Import copies files. It does not remove the original files."), systemImage: "doc.on.doc"
+              )
+              .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
+          }
+          if mode == .exportPackage {
+            HStack(alignment: .top, spacing: 10) {
+              Image(systemName: "exclamationmark.lock").foregroundStyle(.orange)
+                .font(.system(size: 17)).accessibilityHidden(true)
+              VStack(alignment: .leading, spacing: 6) {
+                Text(L("There is no password reset for an exported package.")).font(.callout.weight(.medium))
+                Text(
+                  L(
+                    "The export has a fresh encryption key. Device unlock and the original project password cannot recover it."
+                  )
+                )
+                .font(.callout).foregroundStyle(.secondary)
+              }.fixedSize(horizontal: false, vertical: true)
+            }
+          }
+          if mode == .unlock, let id = projectID {
+            Button {
+              model.unlock(id, password: "", useDevice: true)
+            } label: {
+              Label(L("Unlock with Touch ID or Mac login"), systemImage: "touchid")
+            }.buttonStyle(.bordered).padding(.leading, 134)
+              .disabled(!VaultKeychain.isAvailable(projectID: id) || model.busy)
+          }
+          if let failure {
+            ScrollView {
+              Label(failure, systemImage: "exclamationmark.circle.fill")
+                .font(.callout).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }.frame(maxHeight: 120)
+          }
+          if processing || model.busy {
+            OperationProgressView(monitor: model.operation, showPath: !model.shielded)
+          }
+        }.padding(24)
+      }.scrollBounceBehavior(.basedOnSize).frame(maxHeight: 620)
 
       Divider()
       HStack(spacing: 10) {
@@ -182,7 +203,7 @@ struct ProjectSheet: View {
     }
     .onDisappear {
       filePanel.cancel()
-      password = ""; confirmation = ""; localPassword = ""; name = ""; failure = nil
+      password = ""; confirmation = ""; localPassword = ""; name = ""; passwordHint = ""; failure = nil
     }
     .onChange(of: model.session?.id) { _, value in
       if value != nil && [.create, .unlock, .importPackage].contains(mode) { dismiss() }
@@ -211,6 +232,11 @@ struct ProjectSheet: View {
     guard touched.contains(field) else { return nil }
     switch field {
     case .name:
+      if mode == .create {
+        do { try VaultProjectMetadata.validateName(name); return nil } catch {
+          return L(error.localizedDescription)
+        }
+      }
       guard name.trimmingCharacters(in: .whitespaces).isEmpty else { return nil }
       return mode == .newFile ? L("Enter a file path.") : L("Enter a project name.")
     case .password:
@@ -274,10 +300,14 @@ struct ProjectSheet: View {
     case .importFiles: !urls.isEmpty
     case .newFile: !name.trimmingCharacters(in: .whitespaces).isEmpty
     case .create:
-      !name.trimmingCharacters(in: .whitespaces).isEmpty && password.count >= 12 && password == confirmation
+      (try? VaultProjectMetadata.validateName(name)) != nil
+        && (try? VaultProjectMetadata.validateHint(passwordHint)) != nil
+        && password.count >= 12 && password == confirmation
     case .exportPackage: password.count >= 12 && password == confirmation
     case .unlock: !password.isEmpty
-    case .importPackage: !password.isEmpty && (localPassword.isEmpty || localPassword.count >= 12)
+    case .importPackage:
+      !password.isEmpty && (localPassword.isEmpty || localPassword.count >= 12)
+        && (try? VaultProjectMetadata.validateHint(passwordHint)) != nil
     }
   }
   func submit() {
@@ -292,11 +322,14 @@ struct ProjectSheet: View {
     case .create:
       model.create(
         name: name, password: password, urls: urls, remember: remember,
-        options: ImportOptions(respectGitignore: respectGitignore, excludeGitMetadata: excludeGitMetadata))
+        options: ImportOptions(respectGitignore: respectGitignore, excludeGitMetadata: excludeGitMetadata),
+        showsNameWhenLocked: showsNameWhenLocked, passwordHint: passwordHint)
     case .unlock: if let projectID { model.unlock(projectID, password: password) }
     case .importPackage:
       if let packageURL {
-        model.importPackage(url: packageURL, password: password, localPassword: localPassword)
+        model.importPackage(
+          url: packageURL, password: password, localPassword: localPassword,
+          showsNameWhenLocked: showsNameWhenLocked, passwordHint: passwordHint)
       }
     case .newFile:
       model.newFile(path: name)

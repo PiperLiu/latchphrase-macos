@@ -13,18 +13,18 @@ final class VaultDirectoryTests: XCTestCase {
     try body(VaultStore(rootURL: root))
   }
 
-  func testLegacyReadAndEncryptedDirectoryUpgradeRoundTrip() throws {
+  func testEncryptedDirectoryRoundTrip() throws {
     try withStore { store in
       var session = try store.create(
         name: "Synthetic tree", password: password,
         files: [VaultFile(path: "draft/note.md", data: Data("synthetic text".utf8))])
       let legacy = try Data(contentsOf: store.projectURL(id: session.id))
-      XCTAssertEqual(try JSONDecoder().decode(VaultEnvelope.self, from: legacy).version, 1)
+      XCTAssertEqual(try JSONDecoder().decode(VaultEnvelope.self, from: legacy).version, 3)
       session = try store.unlock(id: session.id, password: password)
       try session.addDirectory(path: "private-empty-folder/child")
       try store.save(session)
       let saved = try Data(contentsOf: store.projectURL(id: session.id))
-      XCTAssertEqual(try JSONDecoder().decode(VaultEnvelope.self, from: saved).version, 2)
+      XCTAssertEqual(try JSONDecoder().decode(VaultEnvelope.self, from: saved).version, 3)
       XCTAssertFalse(String(decoding: saved, as: UTF8.self).contains("private-empty-folder"))
       XCTAssertEqual(
         try store.unlock(id: session.id, password: password).allDirectories,
@@ -109,7 +109,7 @@ final class VaultDirectoryTests: XCTestCase {
           JSONSerialization.data(withJSONObject: manifest), key: key,
           aad: envelope.aad(role: "manifest"))
         let hostile = VaultEnvelope(
-          magic: envelope.magic, version: envelope.version,
+          catalog: envelope.catalog, magic: envelope.magic, version: envelope.version,
           projectID: envelope.projectID, revision: envelope.revision, kdf: envelope.kdf,
           salt: envelope.salt, wrappedKey: envelope.wrappedKey, manifest: sealed, objects: envelope.objects)
         try VaultCrypto.encode(hostile).write(to: store.projectURL(id: session.id))

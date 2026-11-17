@@ -88,14 +88,17 @@ extension NetworkPolicy {
   /// Only these returned bytes may be handed to the network transport.
   public static func validatedPackage(_ data: Data) throws -> Data {
     let topKeys: Set<String> = [
-      "magic", "version", "projectID", "revision", "kdf", "salt", "wrappedKey", "manifest", "objects",
+      "catalog", "magic", "version", "projectID", "revision", "kdf", "salt", "wrappedKey", "manifest",
+      "objects",
     ]
     let kdfKeys: Set<String> = ["algorithm", "version", "memoryKiB", "iterations", "parallelism"]
     guard data.count >= 100, data.count <= maxPackageBytes,
       let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
       Set(json.keys) == topKeys,
       json["magic"] as? String == "LATCHPHRASE-PACKAGE",
-      (integer(json["version"], equals: 1) || integer(json["version"], equals: 2)),
+      integer(json["version"], equals: 3),
+      let catalog = json["catalog"] as? [String: Any], Set(catalog.keys) == ["displayName", "passwordHint"],
+      catalog["displayName"] is NSNull, catalog["passwordHint"] is NSNull,
       let id = json["projectID"] as? String, UUID(uuidString: id)?.uuidString == id,
       let revision = json["revision"] as? String, UUID(uuidString: revision)?.uuidString == revision,
       let salt = canonicalBase64(json["salt"]), salt.count == 16,

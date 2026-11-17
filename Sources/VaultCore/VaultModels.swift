@@ -12,6 +12,8 @@ public enum VaultError: Error, LocalizedError, Equatable {
   case randomFailure
   case keyDerivationFailed
   case invalidMove
+  case invalidProjectName
+  case invalidPasswordHint
 
   public var errorDescription: String? {
     switch self {
@@ -26,6 +28,8 @@ public enum VaultError: Error, LocalizedError, Equatable {
     case .randomFailure: "Secure random generation failed."
     case .keyDerivationFailed: "Password key derivation failed."
     case .invalidMove: "Choose a different folder outside the item being moved."
+    case .invalidProjectName: "Enter a project name of up to 512 UTF-8 bytes, without control characters."
+    case .invalidPasswordHint: "Use a password hint of up to 128 characters on one line."
     }
   }
 }
@@ -111,11 +115,15 @@ public struct VaultFile: Identifiable, Codable, Sendable, Equatable {
 public struct VaultDescriptor: Identifiable, Sendable {
   public let id: UUID
   public let modified: Date
+  public var displayName: String? = nil
+  public var passwordHint: String? = nil
 }
 
 public struct VaultSession: Sendable {
   public let id: UUID
   public var name: String
+  public var showsNameWhenLocked = true
+  public var passwordHint = ""
   public var files: [VaultFile]
   public var directories: [String] = []
   public var allowedHosts: [String]
@@ -198,6 +206,7 @@ public struct VaultSession: Sendable {
     key.resetBytes(in: 0..<key.count)
     key.removeAll(keepingCapacity: false)
     name = ""
+    passwordHint = ""; showsNameWhenLocked = false
     allowedHosts.removeAll()
   }
 }

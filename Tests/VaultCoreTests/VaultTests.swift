@@ -42,7 +42,7 @@ final class VaultTests: XCTestCase {
         name: "Hidden research project", password: password,
         files: [
           VaultFile(path: "private/strategy.md", data: Data(secret.utf8))
-        ])
+        ], showsNameWhenLocked: false)
       let originalID = session.files[0].id
       try session.write(id: originalID, data: Data((secret + " edited").utf8))
       session.allowedHosts = ["storage.example.com"]
@@ -109,7 +109,8 @@ final class VaultTests: XCTestCase {
       let new = try JSONDecoder().decode(VaultEnvelope.self, from: Data(contentsOf: url))
       XCTAssertNotEqual(old.revision, new.revision)
       let substituted = VaultEnvelope(
-        magic: new.magic, version: new.version, projectID: new.projectID, revision: new.revision,
+        catalog: new.catalog, magic: new.magic, version: new.version, projectID: new.projectID,
+        revision: new.revision,
         kdf: new.kdf, salt: new.salt, wrappedKey: new.wrappedKey, manifest: new.manifest, objects: old.objects
       )
       try VaultCrypto.encode(substituted).write(to: url)
@@ -117,7 +118,8 @@ final class VaultTests: XCTestCase {
       var manifest = new.manifest
       manifest[manifest.startIndex] ^= 1
       let tampered = VaultEnvelope(
-        magic: new.magic, version: new.version, projectID: new.projectID, revision: new.revision,
+        catalog: new.catalog, magic: new.magic, version: new.version, projectID: new.projectID,
+        revision: new.revision,
         kdf: new.kdf, salt: new.salt, wrappedKey: new.wrappedKey, manifest: manifest, objects: new.objects)
       try VaultCrypto.encode(tampered).write(to: url)
       XCTAssertThrowsError(try store.unlock(id: session.id, password: password))

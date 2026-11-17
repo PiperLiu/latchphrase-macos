@@ -10,6 +10,10 @@ Latchphrase reduces exposure to ordinary background file scanners and accidental
 
 App Sandbox limits what the app can access; it is not a universal rule preventing every process from reading its container. Encryption remains necessary even when container access is granted to another process. The app does not request Full Disk Access. The main application has no network client or server entitlement. Explicit encrypted-package transfers use a separate network broker with a smaller capability surface; its policy and limitations are documented separately.
 
+## Intentional locked-project metadata
+
+Project names are shown while locked by default, with an explicit opt-out on creation/import and after unlock. Optional password hints are public too. These are the only intentional plaintext vault fields beyond structural metadata; they live in the vault catalog, not preferences or a separate index. Users are told to avoid passwords/sensitive text. Hidden names, file paths, directories, contents, keys and allowlists remain encrypted. Catalog edits are bound into AES-GCM authentication, but locked-list display alone cannot authenticate them. Export/upload packages have null catalogs and contain no local hint. Hiding/clearing metadata removes it from the current envelope, not historical snapshots or previously observed copies. See [project properties](project-properties.md).
+
 ## Password and device unlock
 
 Every local project has its own random 256-bit key. Password unlock uses Argon2id and AES-GCM wrapping. No unsalted hash or password-as-key shortcut exists. Each portable export has an independent random key and password wrapper. A password manager and a long unique passphrase are appropriate; there is no recovery backdoor.
@@ -34,7 +38,7 @@ Explicit copy prepares one pasteboard item with concealed/transient/generated ma
 
 - An attacker controlling macOS, administrator/root access, malicious code injection, accessibility access, or screen recording may obtain open content. This is not a virtual machine or defense against a compromised operating system.
 - Decrypted data occupy app memory, text layout objects, image/audio buffers, and possibly system-managed swap or crash-related facilities. Swift copy-on-write values and native frameworks do not provide guaranteed zeroization.
-- File counts, opaque IDs, ciphertext sizes, edit times, and project existence remain visible. Whole-envelope rollback remains possible if an attacker replaces current ciphertext with a previously valid copy.
+- User-enabled project names, optional password hints, file counts, opaque IDs, ciphertext sizes, edit times, and project existence remain visible. Whole-envelope rollback remains possible if an attacker replaces current ciphertext with a previously valid copy.
 - Import does not remove originals. Backups can contain prior encrypted envelopes and previously existing source plaintext. Secure deletion on APFS/SSD is not promised.
 - System open/save panels can write source/destination navigation metadata. The app removes the observed application-domain history keys at startup, on defaults changes, around panel completion/cancellation, on deactivation, lock and normal termination. This is best-effort cleanup, not prevention of an earlier disk write; system-owned recent-item records, interrupted cleanup and historical backups are outside that guarantee. See the [plaintext persistence audit](security-audit-2026-11-17.md).
 - Clipboard copy is deliberate disclosure to the system pasteboard and other apps with access. Obfuscation is a convenience transform, not cryptographic anonymization; names and semantics may remain inferable.

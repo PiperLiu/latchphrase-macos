@@ -4,6 +4,7 @@ import Foundation
 import OperationSupport
 
 struct VaultEnvelope: Codable, Sendable {
+  var catalog = VaultCatalog()
   let magic: String
   let version: Int
   let projectID: UUID
@@ -16,8 +17,10 @@ struct VaultEnvelope: Codable, Sendable {
 
   func aad(role: String) -> Data {
     let headerHash = SHA256.hash(data: wrappedKey).map { String(format: "%02x", $0) }.joined()
+    let catalogHash = SHA256.hash(data: catalog.authenticationData).map { String(format: "%02x", $0) }
+      .joined()
     return Data(
-      "latchphrase/v\(version)/\(magic)/\(projectID.uuidString)/\(revision.uuidString)/\(salt.base64EncodedString())/\(headerHash)/\(role)"
+      "latchphrase/v\(version)/\(magic)/\(projectID.uuidString)/\(revision.uuidString)/\(salt.base64EncodedString())/\(headerHash)/\(catalogHash)/\(role)"
         .utf8)
   }
 }
@@ -26,7 +29,7 @@ private struct VaultManifest: Codable {
   let name: String
   let allowedHosts: [String]
   let files: [Record]
-  let directories: [String]?
+  let directories: [String]
 
   struct Record: Codable {
     let id: UUID
@@ -89,17 +92,21 @@ public struct VaultStore: Sendable {
       let modified = Date(
         timeIntervalSince1970: TimeInterval(metadata.st_mtimespec.tv_sec) + Double(
           metadata.st_mtimespec.tv_nsec) / 1_000_000_000)
-      projects.append(VaultDescriptor(id: id, modified: modified))
+      let catalog = VaultCatalog.read(directory: directory, filename: name)
+      projects.append(
+        VaultDescriptor(
+          id: id, modified: modified, displayName: catalog?.displayName, passwordHint: catalog?.passwordHint))
     }
     return projects.sorted { $0.modified > $1.modified }
   }
 
   public func create(
     name: String, password: String, files: [VaultFile] = [], directories: [String] = [],
-    progress: ProgressHandler? = nil
+    showsNameWhenLocked: Bool = true, passwordHint: String = "", progress: ProgressHandler? = nil
   ) throws -> VaultSession {
     try validatePassword(password)
     try validateName(name)
+    try VaultProjectMetadata.validateHint(passwordHint)
     try VaultLimits.validate(files: files, directories: directories)
     let id = UUID()
     let key = try VaultCrypto.random(32)
@@ -108,7 +115,9 @@ public struct VaultStore: Sendable {
     let kek = try VaultCrypto.derive(password: password, salt: salt, parameters: .current)
     let wrappedKey = try VaultCrypto.seal(key, key: kek, aad: VaultCrypto.wrapAAD(id: id, salt: salt))
     let session = VaultSession(
-      id: id, name: name, files: files, directories: directories, allowedHosts: [], key: key, salt: salt,
+      id: id, name: name, showsNameWhenLocked: showsNameWhenLocked,
+      passwordHint: passwordHint.trimmingCharacters(in: .whitespaces), files: files, directories: directories,
+      allowedHosts: [], key: key, salt: salt,
       wrappedKey: wrappedKey)
     try save(session, progress: progress)
     return session
@@ -148,13 +157,15 @@ public struct VaultStore: Sendable {
     let kek = try VaultCrypto.derive(password: password, salt: salt, parameters: .current)
     let wrappedKey = try VaultCrypto.seal(key, key: kek, aad: VaultCrypto.wrapAAD(id: id, salt: salt))
     let exported = VaultSession(
-      id: id, name: session.name, files: session.files, directories: session.directories, allowedHosts: [],
+      id: id, name: session.name, showsNameWhenLocked: false, files: session.files,
+      directories: session.directories, allowedHosts: [],
       key: key, salt: salt, wrappedKey: wrappedKey)
     return try encrypt(exported, magic: "LATCHPHRASE-PACKAGE", progress: progress)
   }
 
   public func importPackage(
-    _ data: Data, password: String, localPassword: String? = nil, progress: ProgressHandler? = nil
+    _ data: Data, password: String, localPassword: String? = nil, showsNameWhenLocked: Bool = true,
+    passwordHint: String = "", progress: ProgressHandler? = nil
   ) throws
     -> VaultSession
   {
@@ -168,7 +179,8 @@ public struct VaultStore: Sendable {
     // Never adopt untrusted package network permissions or reuse a package key as a device key.
     return try create(
       name: imported.name, password: localPassword ?? password, files: imported.files,
-      directories: imported.directories, progress: progress)
+      directories: imported.directories, showsNameWhenLocked: showsNameWhenLocked, passwordHint: passwordHint,
+      progress: progress)
   }
 
   public func projectURL(id: UUID) -> URL {
@@ -200,7 +212,7 @@ public struct VaultStore: Sendable {
     do { envelope = try JSONDecoder().decode(VaultEnvelope.self, from: data) } catch {
       throw VaultError.unsupportedFormat
     }
-    guard envelope.magic == magic, [1, 2].contains(envelope.version), envelope.kdf == .current,
+    guard envelope.magic == magic, envelope.version == 3, envelope.kdf == .current,
       envelope.salt.count == 16, envelope.wrappedKey.count == 60,
       envelope.manifest.count >= 28, envelope.manifest.count <= 8 * 1024 * 1024,
       envelope.objects.count <= VaultLimits.maximumFiles,
@@ -209,6 +221,10 @@ public struct VaultStore: Sendable {
           && $0.value.count <= VaultLimits.maximumFileBytes + 28
       })
     else { throw VaultError.unsupportedFormat }
+    try envelope.catalog.validate()
+    guard magic != "LATCHPHRASE-PACKAGE" || envelope.catalog == VaultCatalog() else {
+      throw VaultError.unsupportedFormat
+    }
     return envelope
   }
 
@@ -216,13 +232,20 @@ public struct VaultStore: Sendable {
     -> Data
   {
     try validateName(session.name)
+    try VaultProjectMetadata.validateHint(session.passwordHint)
     try VaultLimits.validate(files: session.files, directories: session.directories)
     guard session.key.count == 32, session.salt.count == 16, session.wrappedKey.count == 60,
       session.allowedHosts.count <= 128, session.allowedHosts.allSatisfy({ $0.utf8.count <= 253 })
     else { throw VaultError.unsupportedFormat }
     let key = SymmetricKey(data: session.key)
+    let catalog =
+      magic == "LATCHPHRASE-VAULT"
+      ? VaultCatalog(
+        displayName: session.showsNameWhenLocked ? session.name : nil,
+        passwordHint: session.passwordHint.isEmpty ? nil : session.passwordHint)
+      : VaultCatalog()
     let base = VaultEnvelope(
-      magic: magic, version: session.directories.isEmpty ? 1 : 2, projectID: session.id, revision: UUID(),
+      catalog: catalog, magic: magic, version: 3, projectID: session.id, revision: UUID(),
       kdf: .current,
       salt: session.salt, wrappedKey: session.wrappedKey, manifest: Data(), objects: [:])
     var objects: [String: Data] = [:]
@@ -235,14 +258,15 @@ public struct VaultStore: Sendable {
     let manifest = VaultManifest(
       name: session.name, allowedHosts: session.allowedHosts,
       files: session.files.map { VaultManifest.Record(id: $0.id, path: $0.path, size: $0.data.count) },
-      directories: base.version == 2 ? session.directories : nil)
+      directories: session.directories)
     let manifestData = try VaultCrypto.encode(manifest)
     guard manifestData.count <= 8 * 1024 * 1024 - 28 else { throw VaultError.limitExceeded }
     let sealedManifest = try VaultCrypto.seal(manifestData, key: key, aad: base.aad(role: "manifest"))
     progress?(WorkProgress(.writingVault))
     let result = try VaultCrypto.encode(
       VaultEnvelope(
-        magic: base.magic, version: base.version, projectID: base.projectID, revision: base.revision,
+        catalog: base.catalog, magic: base.magic, version: base.version, projectID: base.projectID,
+        revision: base.revision,
         kdf: base.kdf, salt: base.salt, wrappedKey: base.wrappedKey,
         manifest: sealedManifest, objects: objects))
     guard result.count <= VaultLimits.maximumEnvelopeBytes else { throw VaultError.limitExceeded }
@@ -261,10 +285,9 @@ public struct VaultStore: Sendable {
       throw VaultError.unsupportedFormat
     }
     try validateName(manifest.name)
-    guard
-      (envelope.version == 1 && manifest.directories == nil)
-        || (envelope.version == 2 && manifest.directories != nil)
-    else { throw VaultError.unsupportedFormat }
+    guard envelope.catalog.displayName == nil || envelope.catalog.displayName == manifest.name else {
+      throw VaultError.authenticationFailed
+    }
     guard manifest.files.count == envelope.objects.count,
       manifest.allowedHosts.count <= 128, manifest.allowedHosts.allSatisfy({ $0.utf8.count <= 253 })
     else { throw VaultError.unsupportedFormat }
@@ -287,9 +310,10 @@ public struct VaultStore: Sendable {
       files.append(VaultFile(id: record.id, path: record.path, data: data))
       progress?(WorkProgress(.decryptingFiles, completed: index + 1, total: manifest.files.count))
     }
-    try VaultLimits.validate(files: files, directories: manifest.directories ?? [])
+    try VaultLimits.validate(files: files, directories: manifest.directories)
     return VaultSession(
-      id: envelope.projectID, name: manifest.name, files: files, directories: manifest.directories ?? [],
+      id: envelope.projectID, name: manifest.name, showsNameWhenLocked: envelope.catalog.displayName != nil,
+      passwordHint: envelope.catalog.passwordHint ?? "", files: files, directories: manifest.directories,
       allowedHosts: manifest.allowedHosts,
       key: rawKey, salt: envelope.salt, wrappedKey: envelope.wrappedKey)
   }
@@ -299,20 +323,19 @@ public struct VaultStore: Sendable {
   }
 
   private func validateName(_ name: String) throws {
-    guard !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, name.utf8.count <= 512 else {
-      throw VaultError.invalidPath
-    }
+    try VaultProjectMetadata.validateName(name)
   }
 }
 
 extension VaultEnvelope {
   private enum CodingKeys: String, CodingKey, CaseIterable {
-    case magic, version, projectID, revision, kdf, salt, wrappedKey, manifest, objects
+    case catalog, magic, version, projectID, revision, kdf, salt, wrappedKey, manifest, objects
   }
 
   init(from decoder: Decoder) throws {
     try VaultSchema.requireKeys(CodingKeys.allCases.map(\.rawValue), decoder: decoder)
     let values = try decoder.container(keyedBy: CodingKeys.self)
+    catalog = try values.decode(VaultCatalog.self, forKey: .catalog)
     magic = try values.decode(String.self, forKey: .magic)
     version = try values.decode(Int.self, forKey: .version)
     projectID = try values.decode(UUID.self, forKey: .projectID)

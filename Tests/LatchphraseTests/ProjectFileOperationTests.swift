@@ -160,6 +160,73 @@ final class ProjectFileOperationTests: XCTestCase {
     XCTAssertTrue(model.lock())
   }
 
+  @MainActor
+  func testPropertiesCommitDirtyTextAndRefreshLibraryWithoutChangingNavigation() async throws {
+    let (model, root) = try makeModel()
+    defer { try? FileManager.default.removeItem(at: root) }
+    let id = try XCTUnwrap(model.session?.id), fileID = try XCTUnwrap(model.selectedID)
+    model.addSelection(wholeFile: true)
+    let path = model.navigatorPath
+    model.edited("current buffer survives settings")
+    let saved = await model.performFileOperation(
+      .properties(name: "Updated title", showsName: false, hint: "memory cue"))
+    XCTAssertTrue(saved); XCTAssertFalse(model.dirty)
+    XCTAssertEqual(model.selectedID, fileID); XCTAssertEqual(model.openIDs, [fileID])
+    XCTAssertEqual(model.navigatorPath, path); XCTAssertEqual(model.promptSelections.first?.fileID, fileID)
+    XCTAssertNil(model.projects.first?.displayName);
+    XCTAssertEqual(model.projects.first?.passwordHint, "memory cue")
+    let recovered = try model.store.unlock(id: id, password: password)
+    XCTAssertEqual(recovered.name, "Updated title"); XCTAssertFalse(recovered.showsNameWhenLocked)
+    XCTAssertEqual(recovered.passwordHint, "memory cue")
+    XCTAssertEqual(recovered.files.first?.data, Data(model.text.utf8))
+    XCTAssertTrue(model.lock())
+  }
+
+  @MainActor
+  func testFailedSettingsSavePreservesOriginalPropertiesAndDirtyBufferUntilRetry() async throws {
+    let (model, root) = try makeModel()
+    defer { try? FileManager.default.removeItem(at: root) }
+    let id = try XCTUnwrap(model.session?.id)
+    let url = model.store.projectURL(id: id), backup = root.appendingPathComponent("backup")
+    let original = try Data(contentsOf: url)
+    try FileManager.default.moveItem(at: url, to: backup)
+    try FileManager.default.createSymbolicLink(at: url, withDestinationURL: backup)
+    model.edited("draft retained after settings failure")
+    let operation = ProjectFileOperation.properties(name: "New name", showsName: false, hint: "new cue")
+    let failed = await model.performFileOperation(operation)
+    XCTAssertFalse(failed); XCTAssertTrue(model.dirty); XCTAssertFalse(model.busy)
+    XCTAssertEqual(model.session?.name, "Synthetic project")
+    XCTAssertEqual(model.session?.passwordHint, "")
+    XCTAssertEqual(model.text, "draft retained after settings failure")
+    XCTAssertEqual(try Data(contentsOf: backup), original)
+    try FileManager.default.removeItem(at: url)
+    try FileManager.default.moveItem(at: backup, to: url)
+    model.error = nil
+    let retried = await model.performFileOperation(operation)
+    XCTAssertTrue(retried)
+    XCTAssertEqual(try model.store.unlock(id: id, password: password).passwordHint, "new cue")
+    XCTAssertTrue(model.lock())
+  }
+
+  @MainActor
+  func testSettingsCannotMutateInvalidOrLockedOrReviewedWorkspace() async throws {
+    let (model, root) = try makeModel()
+    defer { try? FileManager.default.removeItem(at: root) }
+    let id = try XCTUnwrap(model.session?.id)
+    let original = try Data(contentsOf: model.store.projectURL(id: id))
+    let invalid = await model.performFileOperation(.properties(name: "", showsName: true, hint: ""))
+    XCTAssertFalse(invalid)
+    let action = ProjectFileOperation.properties(name: "Changed", showsName: true, hint: "cue")
+    model.busy = true
+    let busy = await model.performFileOperation(action); XCTAssertFalse(busy)
+    model.busy = false
+    model.addSelection(wholeFile: true); model.beginPromptReview()
+    let reviewed = await model.performFileOperation(action); XCTAssertFalse(reviewed)
+    XCTAssertTrue(model.lock())
+    let locked = await model.performFileOperation(action); XCTAssertFalse(locked)
+    XCTAssertEqual(try Data(contentsOf: model.store.projectURL(id: id)), original)
+  }
+
   func testLargeTreeGroupsFilesAndEmptyFoldersWithoutLosingNodes() {
     let files = (0..<10_000).map { VaultFile(path: "group-\($0 % 100)/file-\($0).txt", data: Data()) }
     let tree = FileNode.build(files, directories: ["empty/child"], textIDs: [])

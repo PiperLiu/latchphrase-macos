@@ -1,5 +1,7 @@
 # Plaintext persistence audit — 2026-11-17
 
+Subsequent product change: format 3 intentionally stores user-enabled locked project names (default enabled) and optional password hints in a local public catalog. The historical audit below predates that exception. Passwords, keys, file paths and contents remain protected; export packages strip the catalog. See [project properties](project-properties.md) and the latest [verification](verification.md).
+
 Scope: application-controlled disk writes, credentials, preferences, file-panel metadata, editing/previews, logs, clipboard and network caches. This is an internal source/runtime audit, not an independent certification or a forensic scan of privileged OS storage.
 
 ## Finding and remediation

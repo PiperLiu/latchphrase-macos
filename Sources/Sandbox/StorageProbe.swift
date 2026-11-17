@@ -17,7 +17,7 @@ enum StorageProbe {
     let host = "synthetic-\(UUID().uuidString.lowercased()).example.com"
     var session = try store.create(
       name: title, password: password,
-      files: [VaultFile(path: filename, data: Data(sentinel.utf8))])
+      files: [VaultFile(path: filename, data: Data(sentinel.utf8))], showsNameWhenLocked: false)
     guard let file = session.files.first else { throw VaultError.unsupportedFormat }
     try session.write(id: file.id, data: Data((sentinel + " edited").utf8))
     session.allowedHosts = [host]
@@ -31,7 +31,7 @@ enum StorageProbe {
     try VaultStore.writePackage(data: package, to: url)
     let recovered = try store.importPackage(
       try VaultStore.readPackage(at: url),
-      password: exportPassword, localPassword: importedPassword)
+      password: exportPassword, localPassword: importedPassword, showsNameWhenLocked: false)
     guard recovered.files.first?.data == reopened.files.first?.data else {
       throw VaultError.unsupportedFormat
     }

@@ -18,7 +18,7 @@ The default build is ad-hoc signed for this Mac and has network uploads disabled
 ## First project
 
 1. Import a folder, file, or ZIP, or create an empty project. Choose a project name and a password of at least 12 characters.
-2. Files are copied into an encrypted vault in the app's sandbox container. Original files remain unchanged. Locked cards show opaque identifiers because names are encrypted too.
+2. Files are copied into an encrypted vault in the app's sandbox container. Original files remain unchanged. Locked cards show project names by default. Turn off **Show project name when locked** for an opaque identifier, and optionally add a password hint. These visible fields are stored unencrypted on this Mac; files and internal paths remain encrypted.
 3. Select files in the navigator. Edit text, preview basic Markdown, zoom images, and play supported audio from memory. Changes are encrypted after a short debounce or with Command-S.
 4. Export a `.latchpkg` with its own password. The export gets fresh keys. There is no password reset and the local device key cannot recover an export.
 5. Lock with Shift-Command-L. The app also locks after five idle minutes, sleep, or session deactivation; switching apps immediately hides its work surface.
@@ -58,3 +58,5 @@ MIT. Vendored Argon2 retains its upstream CC0 / Apache-2.0 terms; see [third-par
 Open `Latchphrase.xcodeproj`, select the shared **Latchphrase** scheme and **My Mac**, then press Command-R. This builds, packages, verifies and launches `dist/Latchphrase.app`. Open this project rather than `Package.swift` for the application run workflow. Debug builds run without an attached debugger to preserve the signed security boundary. Module tests remain available through `make test` or the Swift package.
 
 The scheme uses macOS Launch Services. Xcode may show “Finished running open” while Latchphrase runs independently. Quit Latchphrase with Command-Q before rerunning to load a fresh build; Xcode Stop does not stop the app.
+
+Project properties are editable after unlocking via the toolbar’s **Project settings** button: rename the project, show/hide its locked name, or change/clear its password hint. Export packages contain an encrypted name and no local hint. This unreleased build uses format 3 only; earlier development vaults/packages are unsupported. See [project properties](spec/project-properties.md).

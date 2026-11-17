@@ -14,7 +14,7 @@ Folder creation and relocation normalize names to NFC. Validation uses existing 
 
 Each action validates a candidate session, includes any dirty editor buffer, then saves one complete encrypted revision on a detached task. Busy state prevents concurrent edits; stage/count progress remains available. No plaintext filesystem move or temporary document is involved. Only successful encrypted persistence updates the UI tree. File UUIDs and bytes survive rename/move, so open tabs and prompt basket references keep their identity; basket path labels update. Changing a file extension refreshes syntax highlighting. Moving a last child out retains its empty source parent.
 
-Empty directories are records inside the authenticated encrypted manifest, using format 2; see [storage](storage.md). Old format-1 projects still open. Directory-aware projects/packages require this build or a later format-2 reader; older builds reject them rather than silently discarding folders. Ordinary file/folder/ZIP import still collects regular files and derives their parents; empty source directories are not imported. Empty directories created inside Latchphrase survive lock/reopen and encrypted package export/import.
+Empty directories are records inside the authenticated encrypted manifest, using format 3; see [storage](storage.md). Earlier development formats are unsupported. Ordinary file/folder/ZIP import still collects regular files and derives their parents; empty source directories are not imported. Empty directories created inside Latchphrase survive lock/reopen and encrypted package export/import.
 
 ## Disclosure and lifecycle
 

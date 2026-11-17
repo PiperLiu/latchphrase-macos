@@ -36,7 +36,8 @@ final class VaultAuditTests: XCTestCase {
       let forgedManifest = try VaultCrypto.seal(
         JSONSerialization.data(withJSONObject: manifest), key: key, aad: envelope.aad(role: "manifest"))
       let hostile = VaultEnvelope(
-        magic: envelope.magic, version: envelope.version, projectID: envelope.projectID,
+        catalog: envelope.catalog, magic: envelope.magic, version: envelope.version,
+        projectID: envelope.projectID,
         revision: envelope.revision, kdf: envelope.kdf, salt: envelope.salt,
         wrappedKey: envelope.wrappedKey, manifest: forgedManifest, objects: envelope.objects)
       XCTAssertThrowsError(try store.importPackage(VaultCrypto.encode(hostile), password: password))

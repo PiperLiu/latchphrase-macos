@@ -20,7 +20,8 @@ The helper receives the encrypted snapshot, destination URL, and the operation's
 
 ## Exact wire and URL policy
 
-- Only canonical `LATCHPHRASE-PACKAGE` v1 JSON is accepted: sorted keys, no slash escaping, exact top-level/KDF key sets, strict integer fields, uppercase canonical UUIDs, canonical base64, fixed KDF parameters, and valid encrypted-field lengths.
+- Only canonical `LATCHPHRASE-PACKAGE` v3 JSON is accepted: sorted keys, no slash escaping, exact top-level/catalog/KDF key sets, strict integer fields, uppercase canonical UUIDs, canonical base64, fixed KDF parameters, and valid encrypted-field lengths.
+- Catalog requires exactly `displayName: null` and `passwordHint: null`; local visible names/hints cannot cross this boundary.
 - Unknown plaintext fields, duplicate JSON keys, noncanonical raw encodings, boolean-as-integer values, and trailing bytes are rejected. The transport receives the validator's canonical result, never an unchecked original body.
 - Envelope limit: 192 MiB; encrypted manifest at most 8 MiB; at most 10,000 objects, each at most 32 MiB plus its AES-GCM overhead; aggregate object plaintext-equivalent length at most 128 MiB. A shape check still cannot verify decryption or content meaning.
 - HTTPS only, implicit port 443 or explicit 443. Exact lowercase hostname membership; no wildcard, suffix, or implicit subdomain matching. At most 64 input entries, including duplicates. The storage format can still read up to 128 historical entries for compatibility; that does not grant permission to upload with more than 64.

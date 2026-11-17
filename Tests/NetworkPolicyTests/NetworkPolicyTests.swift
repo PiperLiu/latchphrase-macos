@@ -45,7 +45,8 @@ import VaultCore
 
 @Test func onlyContainerShapedPayloadsPassBrokerBoundary() throws {
   var envelope: [String: Any] = [
-    "magic": "LATCHPHRASE-PACKAGE", "version": 1,
+    "magic": "LATCHPHRASE-PACKAGE", "version": 3,
+    "catalog": ["displayName": NSNull(), "passwordHint": NSNull()],
     "projectID": UUID().uuidString, "revision": UUID().uuidString,
     "salt": Data(repeating: 0, count: 16).base64EncodedString(),
     "wrappedKey": Data(repeating: 0, count: 60).base64EncodedString(),
@@ -79,7 +80,7 @@ import VaultCore
   let directoryPackage = try store.exportPackage(session, password: "separate-export-password")
   try NetworkPolicy.validatePackage(directoryPackage)
   let future = String(decoding: directoryPackage, as: UTF8.self)
-    .replacingOccurrences(of: "\"version\":2,", with: "\"version\":3,")
+    .replacingOccurrences(of: "\"version\":3,", with: "\"version\":4,")
   #expect(throws: NetworkPolicyError.invalidPackage) {
     try NetworkPolicy.validatePackage(Data(future.utf8))
   }
@@ -87,7 +88,8 @@ import VaultCore
 
 func syntheticPackage() throws -> Data {
   let json: [String: Any] = [
-    "magic": "LATCHPHRASE-PACKAGE", "version": 1,
+    "magic": "LATCHPHRASE-PACKAGE", "version": 3,
+    "catalog": ["displayName": NSNull(), "passwordHint": NSNull()],
     "projectID": UUID().uuidString, "revision": UUID().uuidString,
     "salt": Data(repeating: 0, count: 16).base64EncodedString(),
     "wrappedKey": Data(repeating: 0, count: 60).base64EncodedString(),
@@ -125,8 +127,8 @@ func syntheticPackage() throws -> Data {
   #expect(throws: NetworkPolicyError.invalidPackage) {
     try NetworkPolicy.validatePackage(Data(duplicate.utf8))
   }
-  for replacement in ["true", "1.0", "1e0"] {
-    let malformed = text.replacingOccurrences(of: "\"version\":1,", with: "\"version\":\(replacement),")
+  for replacement in ["true", "3.0", "3e0", "1", "2", "4"] {
+    let malformed = text.replacingOccurrences(of: "\"version\":3,", with: "\"version\":\(replacement),")
     #expect(throws: NetworkPolicyError.invalidPackage) {
       try NetworkPolicy.validatePackage(Data(malformed.utf8))
     }
@@ -152,4 +154,20 @@ func syntheticPackage() throws -> Data {
   let package = try JSONSerialization.data(
     withJSONObject: json, options: [.sortedKeys, .withoutEscapingSlashes])
   #expect(throws: NetworkPolicyError.invalidPackage) { try NetworkPolicy.validatePackage(package) }
+}
+
+@Test func publicCatalogMetadataCannotCrossBrokerBoundary() throws {
+  let original = try #require(JSONSerialization.jsonObject(with: syntheticPackage()) as? [String: Any])
+  for catalog: [String: Any] in [
+    ["displayName": "PUBLIC_TITLE", "passwordHint": NSNull()],
+    ["displayName": NSNull(), "passwordHint": "PUBLIC_HINT"],
+    ["displayName": NSNull()],
+    ["displayName": NSNull(), "passwordHint": NSNull(), "extra": "leak"],
+  ] {
+    var json = original; json["catalog"] = catalog
+    #expect(throws: NetworkPolicyError.invalidPackage) {
+      try NetworkPolicy.validatePackage(
+        JSONSerialization.data(withJSONObject: json, options: [.sortedKeys, .withoutEscapingSlashes]))
+    }
+  }
 }
