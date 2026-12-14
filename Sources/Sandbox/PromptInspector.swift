@@ -192,7 +192,7 @@ struct PromptReviewSheet: View {
       HStack(spacing: 12) {
         Button(L("Back")) { model.promptReview = nil }.keyboardShortcut(.cancelAction)
         Spacer()
-        Button(L("Chat obfuscation…")) { if ready { showChat = true } }.disabled(!ready)
+        Button(L("Encrypt & copy…")) { if ready { showChat = true } }.disabled(!ready)
         Button(copied ? L("Copied") : L("Copy prompt")) {
           guard ready, let output else { return }
           copied = SecureClipboard.copy(output.text)
@@ -208,7 +208,7 @@ struct PromptReviewSheet: View {
     }.font(.system(size: 12)).frame(width: 840, height: 560)
       .task(id: options) { await compose() }
       .sheet(isPresented: $showChat) {
-        if ready, let output { ChatExplanation(source: output.text) }
+        if ready, let output { ChatExplanation(model: model, source: output.text, chatFormat: true) }
       }
       .onDisappear {
         output = nil; builtOptions = nil; showChat = false
@@ -236,96 +236,5 @@ struct PromptReviewSheet: View {
       guard !Task.isCancelled, model.promptReview?.id == snapshot.id, options == requested else { return }
       failure = L(error.localizedDescription)
     }
-  }
-}
-
-struct ChatExplanation: View {
-  let source: String
-  @Environment(\.dismiss) private var dismiss
-  @State private var separateKey = false
-  @State private var generated: ChatEnvelopeResult?
-  @State private var failure: String?
-  @State private var copied = false
-
-  var body: some View {
-    VStack(alignment: .leading, spacing: 16) {
-      HStack(spacing: 10) {
-        Image(systemName: "text.bubble").foregroundStyle(.secondary).font(.system(size: 22, weight: .regular))
-        Text(L("Chat obfuscation")).font(.system(size: 16, weight: .semibold))
-        Spacer()
-      }
-      Text(L("A less readable message in transit.")).font(.system(size: 13, weight: .medium))
-      HStack(spacing: 10) {
-        diagramStep("doc.text", L("Your selection"), L("Readable text"))
-        Image(systemName: "arrow.right").font(.system(size: 10)).foregroundStyle(.tertiary)
-        diagramStep(
-          "lock.doc", L("Sealed message"), separateKey ? L("Ciphertext only") : L("Ciphertext + key"))
-        Image(systemName: "arrow.right").font(.system(size: 10)).foregroundStyle(.tertiary)
-        diagramStep("bubble.left.and.text.bubble.right", L("Chat tool"), L("Runs the decoder"))
-      }.padding(14).background(.quaternary.opacity(0.35), in: RoundedRectangle(cornerRadius: 6))
-      VStack(alignment: .leading, spacing: 8) {
-        Text(L("1. Copy the generated message and paste it into your chat."))
-        Text(L("2. Ask the chat tool to run the included Python decoder in its code environment."))
-        Text(L("3. The decoded selection becomes visible to the chat provider."))
-      }.font(.system(size: 13)).fixedSize(horizontal: false, vertical: true)
-      Text(
-        L(
-          "The key travels with the message by default. Anyone who captures the whole message can decode it. This adds friction to direct keyword matching; it does not defeat an active interceptor or make the chat provider unable to read your content. HTTPS already encrypts ordinary traffic in transit."
-        )
-      ).font(.system(size: 12)).foregroundStyle(.secondary).lineSpacing(2)
-        .fixedSize(horizontal: false, vertical: true)
-      Text(
-        L(
-          "Decoding requires a tool that can execute Python with the cryptography package. A chat model cannot reliably decrypt by reading the ciphertext."
-        )
-      ).font(.system(size: 12)).foregroundStyle(.secondary).lineSpacing(2)
-        .fixedSize(horizontal: false, vertical: true)
-      Text(
-        L(
-          "The message asks the recipient not to echo decoded text unless you explicitly request it. This is an instruction, not a guarantee; the recipient and its tools may still expose content."
-        )
-      )
-      .font(.system(size: 12)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-      Toggle(L("Advanced: keep the key separate"), isOn: $separateKey).onChange(of: separateKey) { _, _ in
-        generated = nil; copied = false
-      }
-      if let generated, separateKey {
-        HStack(spacing: 12) {
-          Text(L("Share this key through a separate trusted channel.")).font(.system(size: 12))
-            .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-          Spacer()
-          Button(L("Copy key")) {
-            if !SecureClipboard.copy(generated.secret) { failure = L("The clipboard could not be updated.") }
-          }
-        }
-      }
-      if let failure { Text(failure).font(.system(size: 12)).foregroundStyle(.red) }
-      Divider()
-      HStack(spacing: 12) {
-        Text(copied ? L("Message copied. Paste it into your chat.") : L("Nothing is sent by Latchphrase."))
-          .font(.system(size: 11)).foregroundStyle(.secondary)
-        Spacer()
-        Button(L("Close")) { dismiss() }.keyboardShortcut(.cancelAction)
-        Button(L("Generate & copy")) {
-          failure = nil
-          do {
-            let value = try ChatEnvelope.seal(source, mode: separateKey ? .separateKey : .includedKey)
-            generated = value; copied = SecureClipboard.copy(value.message)
-            if !copied { failure = L("The clipboard could not be updated.") }
-          } catch { failure = error.localizedDescription }
-        }.buttonStyle(.borderedProminent)
-      }
-    }.font(.system(size: 13)).controlSize(.regular).padding(24).frame(width: 600)
-      .onDisappear {
-        generated = nil; failure = nil; copied = false
-      }
-  }
-
-  private func diagramStep(_ icon: String, _ title: String, _ subtitle: String) -> some View {
-    VStack(alignment: .leading, spacing: 6) {
-      Image(systemName: icon).font(.system(size: 17)).foregroundStyle(.secondary)
-      Text(title).font(.system(size: 12, weight: .semibold))
-      Text(subtitle).font(.system(size: 11)).foregroundStyle(.secondary)
-    }.frame(maxWidth: .infinity, alignment: .leading)
   }
 }

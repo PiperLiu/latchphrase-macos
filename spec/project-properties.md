@@ -2,7 +2,7 @@
 
 Status: implemented in `VaultCatalog.swift`, `VaultStore.swift`, `ProjectSettingsSheet.swift`, `ProjectSheet.swift`, `WorkspaceView.swift` and `ProjectFileOperation.swift`.
 
-- Create/import defaults to showing the project name while locked. Uncheck to show an opaque project identifier instead. A hint is optional and independent of name visibility.
+- Creating an empty project starts with the name visible while locked. Creating from files or importing a package starts with the name hidden, since the suggested or embedded name could itself be sensitive. Existing project choices are unchanged. A hint is optional and independent of name visibility.
 - The unlock dialog displays the optional hint; it does not validate or reset the password. Never place the password or sensitive information in this field. Public names and hints are intentionally unencrypted in the local vault catalog.
 - After unlocking, use Project settings in the toolbar to edit the name, name visibility and hint. Clearing a hint removes it from the current vault. Cancel discards draft settings.
 - Settings use a candidate session that includes any unsaved editor buffer. Validation and encrypted persistence complete before installing changes. Failed writes preserve the prior session, on-disk vault and dirty text, leaving settings available for retry. File IDs, tabs, navigator selection and prompt basket references are retained.

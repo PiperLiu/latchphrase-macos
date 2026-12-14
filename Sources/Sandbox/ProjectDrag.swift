@@ -46,7 +46,12 @@ final class ProjectDragView: NSView, NSDraggingSource {
   override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
   override func hitTest(_ point: NSPoint) -> NSView? {
     // Keep SwiftUI's native context menu and accessibility button underneath.
-    if NSApp.currentEvent?.type == .rightMouseDown || NSApp.currentEvent?.type == .rightMouseUp { return nil }
+    if let event = NSApp.currentEvent,
+      event.type == .rightMouseDown || event.type == .rightMouseUp
+        || (event.type == .leftMouseDown && event.modifierFlags.contains(.control))
+    {
+      return nil
+    }
     return super.hitTest(point)
   }
   override func mouseDown(with event: NSEvent) { downEvent = event }

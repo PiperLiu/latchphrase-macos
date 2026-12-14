@@ -17,7 +17,83 @@ final class WorkspaceModel: ObservableObject {
   var uploadTask: Task<Void, Never>?
   private(set) var securityGeneration: UInt64 = 0
   @Published var projects: [VaultDescriptor] = []
-  @Published var session: VaultSession?
+  @Published var session: VaultSession? {
+    didSet {
+      cachedIndex = nil
+      if session?.id != oldValue?.id {
+        projectSearch.clear()
+      } else if !projectSearch.query.isEmpty && !savingContent {
+        projectSearch.update(self)
+      }
+    }
+  }
+  private var savingContent = false
+  private var cachedIndex: ProjectIndex?
+  var index: ProjectIndex {
+    if let cachedIndex { return cachedIndex }
+    let value = ProjectIndex(session: session, isText: isTextFile)
+    cachedIndex = value
+    return value
+  }
+  weak var workspaceWindow: NSWindow?
+  let editor = EditorTools()
+  let projectSearch = ProjectSearch()
+  enum Sidebar { case files, search }
+  enum Jump: String, Identifiable {
+    case file, line
+    var id: Self { self }
+  }
+  @Published var sidebar = Sidebar.files
+  @Published var sidebarHidden = false
+  @Published var sidebarFocus = 0
+  @Published var rootExpanded = true
+  @Published var jump: Jump?
+  @Published var revealRequest = 0
+  @Published var breadcrumbFocus = 0
+
+  func showSidebar(_ section: Sidebar, focus: Bool = true) {
+    guard workspaceVisible, !busy, !pendingSecurityLock, promptReview == nil, copyDraft == nil else { return }
+    sidebarHidden = false
+    sidebar = section
+    if focus { sidebarFocus &+= 1 }
+  }
+
+  func revealInTree(_ path: String) {
+    showSidebar(.files, focus: false)
+    navigatorPath = path.isEmpty ? nil : path
+    reveal(path)
+    if directories.contains(path) { expandedDirectories.insert(path) }
+    revealRequest &+= 1
+  }
+
+  func cycleTab(_ step: Int) {
+    guard workspaceVisible, let selectedID, let i = openIDs.firstIndex(of: selectedID), openIDs.count > 1
+    else { return }
+    select(openIDs[(i + step + openIDs.count) % openIDs.count])
+  }
+
+  func navigate(to location: EditorLocation) {
+    guard workspaceVisible, !busy, !pendingSecurityLock, promptReview == nil, copyDraft == nil else { return }
+    select(location.fileID)
+    guard selectedID == location.fileID else { return }
+    editor.closeFind(focus: false)
+    editor.preview = false
+    editor.target = location
+    editor.page = location.page
+    editor.applyTarget(id: location.fileID)
+  }
+
+  private func resetNavigation() {
+    projectSearch.clear(); jump = nil; sidebar = .files; sidebarHidden = false
+    sidebarFocus = 0; rootExpanded = true; revealRequest = 0
+  }
+  @Published var copyDraft: CopyDraft?
+  @Published var incomingPayload: String?
+  @Published var decrypting = false
+  @Published var transfer: EncryptedTransfer?
+  @Published var saving = false
+  @Published var saveFailure: String?
+  private let writer = DispatchQueue(label: "Latchphrase.encrypted-writes", qos: .userInitiated)
   @Published var selectedID: UUID?
   @Published var openIDs: [UUID] = []
   @Published var navigatorPath: String?
@@ -36,7 +112,14 @@ final class WorkspaceModel: ObservableObject {
   @Published var deviceUnlockIssue: String?
   @Published var notice = ""
   @Published var shielded = false {
-    didSet { if shielded { promptReview = nil; dragTicket = nil } }
+    didSet {
+      if shielded {
+        promptReview = nil; copyDraft = nil; decrypting = false; dragTicket = nil
+        projectSearch.clear(); jump = nil; sidebarFocus = 0
+        selectedRanges = []; editor.hide(fileID: selectedID)
+        if !pendingSecurityLock { error = nil }
+      }
+    }
   }
   @Published var inspector = false
   @Published var promptSelections: [PromptBasketItem] = []
@@ -47,13 +130,15 @@ final class WorkspaceModel: ObservableObject {
   var saveTask: Task<Void, Never>?
   var lastActivity = Date()
   private var textEligibility: [UUID: Bool] = [:]
-  var file: VaultFile? { session?.files.first { $0.id == selectedID } }
-  var files: [VaultFile] {
-    session?.files.sorted { $0.path.localizedStandardCompare($1.path) == .orderedAscending } ?? []
+  var file: VaultFile? { selectedID.flatMap { index.byID[$0] } }
+  var files: [VaultFile] { index.files }
+  nonisolated static let editorLimit = 2_000_000
+  var availableTextBytes: Int {
+    min(Self.editorLimit, VaultLimits.maximumProjectBytes - index.bytes + (file?.data.count ?? 0))
   }
   var workspaceVisible: Bool { session != nil && !shielded }
   var textIsEditable: Bool {
-    guard let file, file.data.count <= 2_000_000 else { return false }
+    guard let file, file.data.count <= Self.editorLimit else { return false }
     return isTextFile(file)
   }
   // Files retain their UUID while edits remain UTF-8. Avoid decoding the whole project on each keystroke.
@@ -86,18 +171,17 @@ final class WorkspaceModel: ObservableObject {
   }
   func install(_ value: VaultSession) {
     guard !pendingSecurityLock else { refresh(); return }
+    cancelAutosave()
+    editor.reset(); copyDraft = nil; transfer = nil; incomingPayload = nil; decrypting = false;
+    saveFailure = nil
     textEligibility = [:]
     deviceUnlockIssue = nil
-    navigatorPath = nil; expandedDirectories = []; dragTicket = nil
+    resetNavigation(); navigatorPath = nil; expandedDirectories = []; dragTicket = nil
     session = value; openIDs = []; selectedID = nil; promptSelections = []; promptReview = nil;
     networkEvents = []
     text = ""; selectedRanges = []; notice = ""; inspector = false
     shielded = !(NSApp?.isActive ?? false); dirty = false; lastActivity = Date()
-    if let first = files.first {
-      selectedID = first.id; openIDs = [first.id]
-      navigatorPath = first.path; reveal(first.path)
-      text = String(data: first.data, encoding: .utf8) ?? ""
-    }
+    if let first = files.first { open(first) }
     refresh()
   }
   func create(
@@ -112,6 +196,7 @@ final class WorkspaceModel: ObservableObject {
       do {
         let result = try await Task.detached {
           let imported = try FileImporter.load(urls: urls, options: options, progress: progress)
+          if !urls.isEmpty && imported.isEmpty { throw ImportIssue.noFiles }
           let files = imported.map { VaultFile(path: $0.path, data: $0.data) }
           return try vaultStore.create(
             name: name, password: password, files: files,
@@ -155,47 +240,50 @@ final class WorkspaceModel: ObservableObject {
     url: URL, password: String, localPassword: String,
     showsNameWhenLocked: Bool = true, passwordHint: String = ""
   ) {
-    guard promptReview == nil, !busy, !pendingSecurityLock else { return }
+    guard promptReview == nil, !busy, !pendingSecurityLock, save() else { return }
     busy = true
     let vaultStore = store
     let progress = operation.begin(.readingVault)
     Task {
       do {
         let result = try await Task.detached {
+          let scoped = url.startAccessingSecurityScopedResource()
+          defer { if scoped { url.stopAccessingSecurityScopedResource() } }
           let data = try VaultStore.readPackage(at: url, progress: progress)
           return try vaultStore.importPackage(
             data, password: password, localPassword: localPassword.isEmpty ? nil : localPassword,
             showsNameWhenLocked: showsNameWhenLocked, passwordHint: passwordHint, progress: progress)
         }.value
+        if !pendingSecurityLock && session != nil {
+          securityGeneration &+= 1
+          SecureClipboard.clearOwned()
+          session?.clear()
+        }
         install(result)
       } catch { self.error = importErrorMessage(error, includeLocation: !shielded) }
       busy = false
     }
   }
-  func addFiles(_ urls: [URL], options: ImportOptions = ImportOptions()) {
-    guard promptReview == nil, !busy, !pendingSecurityLock, session != nil, save() else { return }
+  func addFiles(_ urls: [URL], into folder: String = "", options: ImportOptions = ImportOptions()) {
+    guard promptReview == nil, !busy, !pendingSecurityLock, save(), let current = session else { return }
     busy = true
     let progress = operation.begin(.scanningSources)
-    let vaultStore = store
     Task {
+      defer { busy = false }
       do {
-        let imported = try await Task.detached {
-          try FileImporter.load(urls: urls, options: options, progress: progress)
+        let (next, imported) = try await Task.detached {
+          let sources = try FileImporter.load(urls: urls, options: options, progress: progress)
+          return try ImportPlan.add(sources, into: folder, to: current)
         }.value
-        guard var next = session else { busy = false; return }
-        for file in imported { try next.add(path: file.path, data: file.data) }
-        let captured = next
-        try await Task.detached { try vaultStore.save(captured, progress: progress) }.value
+        try await persist(next, progress: progress)
         session = next
-        if selectedID == nil, let first = files.first {
-          selectedID = first.id; openIDs = [first.id]
-          text = String(data: first.data, encoding: .utf8) ?? ""
-          selectedRanges = []; dirty = false
-        }
+        if selectedID == nil, let first = imported.first { open(first) }
+        if let first = imported.first { reveal(first.path) }
         notice = String(
           format: L("Imported %d files. Original files remain in their source location."), imported.count)
+      } catch VaultError.duplicatePath {
+        error = L("A file or folder already exists here. Choose a different destination and try again.")
       } catch { self.error = importErrorMessage(error, includeLocation: !shielded) }
-      busy = false
     }
   }
   func newFile(path: String) {
@@ -206,43 +294,134 @@ final class WorkspaceModel: ObservableObject {
       if let file = next.files.first(where: { $0.path == path }) { select(file.id) }
     } catch { self.error = importErrorMessage(error, includeLocation: !shielded) }
   }
-  func select(_ id: UUID) {
-    guard promptReview == nil, !busy, !pendingSecurityLock, id != selectedID, save() else { return }
-    selectedID = id
-    navigatorPath = file?.path
-    if !openIDs.contains(id) { openIDs.append(id) }
-    text = file.flatMap { String(data: $0.data, encoding: .utf8) } ?? ""
+  func open(_ file: VaultFile) {
+    if let id = selectedID, let view = editor.view { editor.remember(view, id: id) }
+    editor.target = nil
+    editor.page = editor.positions[file.id]?.page ?? 0; editor.preview = false; editor.closeFind(focus: false)
+    selectedID = file.id
+    navigatorPath = file.path
+    reveal(file.path)
+    if !openIDs.contains(file.id) { openIDs.append(file.id) }
+    text = file.data.count <= Self.editorLimit ? String(data: file.data, encoding: .utf8) ?? "" : ""
     selectedRanges = []; dirty = false
   }
-  func edited(_ newText: String) {
-    guard !busy, promptReview == nil, selectedID != nil, newText != text else { return }
-    text = newText; dirty = true; lastActivity = Date()
-    saveTask?.cancel()
-    saveTask = Task {
-      try? await Task.sleep(for: .milliseconds(700)); if !Task.isCancelled { _ = save() }
+
+  func select(_ id: UUID) {
+    guard promptReview == nil, copyDraft == nil, !busy, !pendingSecurityLock,
+      let target = index.byID[id]
+    else { return }
+    if id == selectedID { navigatorPath = target.path; reveal(target.path); editor.focus(); return }
+    guard save() else { return }
+    open(target)
+  }
+
+  func closeTab(_ id: UUID) {
+    guard !busy, !pendingSecurityLock, promptReview == nil, copyDraft == nil,
+      let offset = openIDs.firstIndex(of: id)
+    else { return }
+    if id == selectedID && !save() { return }
+    openIDs.remove(at: offset)
+    if id == selectedID {
+      editor.target = nil; editor.view = nil; editor.closeFind(focus: false); editor.page = 0;
+      editor.preview = false
+    }
+    editor.positions[id] = nil
+    guard id == selectedID else { return }
+    if !openIDs.isEmpty, let next = index.byID[openIDs[min(offset, openIDs.count - 1)]] {
+      open(next)
+    } else {
+      selectedID = nil; navigatorPath = nil; text = ""; selectedRanges = []
     }
   }
+
+  func edited(_ newText: String) {
+    guard !busy, promptReview == nil, copyDraft == nil, !pendingSecurityLock,
+      textIsEditable, !newText.utf8.elementsEqual(text.utf8)
+    else { return }
+    guard newText.utf8.count <= availableTextBytes else {
+      error = L("This edit exceeds the 2 MB text or 128 MiB project limit. Try a smaller edit.")
+      return
+    }
+    text = newText; dirty = true; lastActivity = Date()
+    if !projectSearch.query.isEmpty { projectSearch.update(self) }
+    scheduleSave()
+  }
+
+  func cancelAutosave() {
+    saveTask?.cancel(); saveTask = nil; saving = false
+  }
+
+  // Both background snapshots and synchronous navigation/lock commits use the same FIFO.
+  // Cancellation invalidates UI results. An already queued write must finish before any newer one.
+  func persist(_ snapshot: VaultSession, progress: ProgressHandler? = nil) async throws {
+    let store = store
+    try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+      writer.async {
+        continuation.resume(with: Result { try store.save(snapshot, progress: progress) })
+      }
+    }
+  }
+
+  func scheduleSave(immediately: Bool = false) {
+    guard dirty, !busy, !pendingSecurityLock else { return }
+    cancelAutosave()
+    saveTask = Task { [weak self] in
+      if !immediately { try? await Task.sleep(for: .milliseconds(700)) }
+      guard let self, !Task.isCancelled, !busy, dirty, var next = session, let id = selectedID else { return }
+      saving = true
+      do {
+        try next.write(id: id, data: Data(text.utf8))
+        try await persist(next)
+        guard !Task.isCancelled else { return }
+        saved(next)
+      } catch {
+        guard !Task.isCancelled else { return }
+        saveFailure = L(error.localizedDescription)
+      }
+      saving = false; saveTask = nil
+    }
+  }
+
+  private func saved(_ snapshot: VaultSession) {
+    var updated = cachedIndex
+    savingContent = true
+    session = snapshot; dirty = false; saveFailure = nil
+    savingContent = false
+    if let file = snapshot.files.first(where: { $0.id == selectedID }) {
+      textEligibility[file.id] = true
+      updated?.updateText(file)
+      cachedIndex = updated
+    }
+  }
+
   @discardableResult func save() -> Bool {
-    guard dirty, var next = session, let id = selectedID else { return true }
+    guard dirty else { return true }
+    guard !busy, var next = session, let id = selectedID else { return false }
+    cancelAutosave()
     do {
       try next.write(id: id, data: Data(text.utf8))
-      try store.save(next); session = next; dirty = false
-      textEligibility[id] = true
+      try writer.sync { try store.save(next) }
+      saved(next)
       return true
-    } catch { self.error = importErrorMessage(error, includeLocation: !shielded); return false }
+    } catch {
+      let reason = L(error.localizedDescription)
+      saveFailure = reason; self.error = reason
+      return false
+    }
   }
   @discardableResult func lock() -> Bool {
     PreferencePrivacy.shared.purge()
     SecureClipboard.clearOwned()
     if busy { requestSecurityLock(); return false }
     securityGeneration &+= 1
-    promptReview = nil
+    promptReview = nil; copyDraft = nil; transfer = nil; incomingPayload = nil; decrypting = false;
+    editor.reset()
     guard save() else { pendingSecurityLock = true; shielded = true; return false }
-    saveTask?.cancel(); saveTask = nil
+    cancelAutosave()
     textEligibility = [:]
     session?.clear()
     session = nil; selectedID = nil; openIDs = []; text = ""; promptSelections = []; selectedRanges = []
-    navigatorPath = nil; expandedDirectories = []; dragTicket = nil
+    resetNavigation(); navigatorPath = nil; expandedDirectories = []; dragTicket = nil
     networkEvents = []; notice = ""; error = nil; deviceUnlockIssue = nil;
     shielded = !(NSApp?.isActive ?? false); inspector = false
     pendingSecurityLock = false
@@ -251,7 +430,7 @@ final class WorkspaceModel: ObservableObject {
   }
   func requestSecurityLock() {
     securityGeneration &+= 1
-    pendingSecurityLock = true
+    pendingSecurityLock = true; transfer = nil; incomingPayload = nil
     shielded = true
     SecureClipboard.clearOwned()
     uploadTask?.cancel()
@@ -269,11 +448,15 @@ final class WorkspaceModel: ObservableObject {
     !pendingSecurityLock && securityGeneration == generation && session?.id == projectID
   }
   func becameActive() {
-    if pendingSecurityLock { requestSecurityLock() } else { shielded = false }
+    if pendingSecurityLock || (session != nil && Date().timeIntervalSince(lastActivity) >= 300) {
+      requestSecurityLock()
+    } else {
+      shielded = false
+    }
     lastActivity = Date()
   }
   func rememberKey() {
-    guard promptReview == nil, !busy, !pendingSecurityLock, let session else { return }
+    guard promptReview == nil, !busy, !pendingSecurityLock, save(), let session else { return }
     busy = true
     let key = session.deviceKey; let id = session.id
     deviceUnlockIssue = nil
@@ -301,7 +484,7 @@ final class WorkspaceModel: ObservableObject {
     }
   }
   func forgetKey() {
-    guard promptReview == nil, !busy, !pendingSecurityLock, let id = session?.id else { return }
+    guard promptReview == nil, !busy, !pendingSecurityLock, save(), let id = session?.id else { return }
     busy = true
     Task {
       do {

@@ -5,22 +5,25 @@ import SwiftUI
 
 struct MarkdownPreview: View {
   let source: String
+  var fontSize: CGFloat = 14
   var body: some View {
     ScrollView {
-      VStack(alignment: .leading, spacing: 12) {
+      LazyVStack(alignment: .leading, spacing: 16) {
         ForEach(Array(blocks.enumerated()), id: \.offset) { _, block in
           if block.hasPrefix("```") {
             Text(block.components(separatedBy: "\n").dropFirst().dropLast().joined(separator: "\n"))
-              .font(.system(.body, design: .monospaced))
+              .font(.system(size: fontSize, design: .monospaced))
               .frame(maxWidth: .infinity, alignment: .leading).padding(14)
               .background(.quaternary.opacity(0.4), in: RoundedRectangle(cornerRadius: 6))
           } else if block.hasPrefix("#") {
             let level = block.prefix(while: { $0 == "#" }).count
             Text(block.dropFirst(level).trimmingCharacters(in: .whitespaces))
-              .font(level == 1 ? .largeTitle.bold() : (level == 2 ? .title2.bold() : .headline))
+              .font(
+                .system(size: fontSize * (level == 1 ? 1.95 : (level == 2 ? 1.45 : 1.14)), weight: .semibold)
+              )
               .padding(.top, 8)
           } else {
-            Text(inline(block)).font(.body).lineSpacing(5)
+            Text(inline(block)).font(.system(size: fontSize + 1)).lineSpacing(6)
           }
         }
       }.frame(maxWidth: 720, alignment: .leading).padding(32).frame(maxWidth: .infinity)
@@ -29,7 +32,9 @@ struct MarkdownPreview: View {
   }
   var blocks: [String] {
     var result: [String] = []; var code: [String]?; var paragraph: [String] = []
-    for line in source.components(separatedBy: "\n") {
+    for line in source.split(omittingEmptySubsequences: false, whereSeparator: { $0.isNewline }).map(
+      String.init)
+    {
       if line.hasPrefix("```") {
         if var current = code {
           current.append(line); result.append(current.joined(separator: "\n")); code = nil

@@ -4,13 +4,21 @@ import VaultCore
 enum ProjectFileOperation: Sendable {
   case newFile(String)
   case newFolder(String)
+  case duplicate(String, String)
   case relocate(String, String)
   case properties(name: String, showsName: Bool, hint: String)
+
+  var opensNewFile: Bool {
+    switch self {
+    case .newFile, .duplicate: true
+    default: false
+    }
+  }
 
   var destination: String {
     switch self {
     case .newFile(let path), .newFolder(let path): path
-    case .relocate(_, let path): path
+    case .relocate(_, let path), .duplicate(_, let path): path
     case .properties: ""
     }
   }
@@ -19,6 +27,9 @@ enum ProjectFileOperation: Sendable {
     switch self {
     case .newFile(let path): try session.add(path: path, data: Data())
     case .newFolder(let path): try session.addDirectory(path: path)
+    case .duplicate(let path, let target):
+      guard let file = session.files.first(where: { $0.path == path }) else { throw VaultError.missingFile }
+      try session.add(path: target, data: file.data)
     case .relocate(let path, let target): try session.relocate(path: path, to: target)
     case .properties(let name, let showsName, let hint):
       try VaultProjectMetadata.validateName(name)
@@ -29,7 +40,7 @@ enum ProjectFileOperation: Sendable {
 }
 
 struct FileActionRequest: Identifiable {
-  enum Kind { case newFile, newFolder, rename, move }
+  enum Kind { case newFile, newFolder, rename, move, duplicate }
   let id = UUID()
   let kind: Kind
   let path: String
@@ -45,7 +56,22 @@ struct ProjectDragTicket {
 }
 
 extension WorkspaceModel {
-  var directories: [String] { session?.allDirectories ?? [] }
+  var directories: [String] { index.directories }
+
+  func copyPath(
+    _ path: String, nameOnly: Bool = false, to clipboard: ClipboardController = SecureClipboard.controller
+  ) {
+    guard workspaceVisible, !busy, !pendingSecurityLock, promptReview == nil, copyDraft == nil,
+      index.filePaths.contains(path) || directories.contains(path)
+    else { return }
+    let value = nameOnly ? (path as NSString).lastPathComponent : path
+    if clipboard.copy(value) {
+      notice = nameOnly ? L("Name copied.") : L("Relative path copied.")
+    } else {
+      error = L("The clipboard could not be updated.")
+    }
+  }
+
   var creationFolder: String {
     guard let navigatorPath else { return "" }
     return directories.contains(navigatorPath) ? navigatorPath : Self.parentPath(navigatorPath)
@@ -56,6 +82,7 @@ extension WorkspaceModel {
   }
 
   func reveal(_ path: String) {
+    if !rootExpanded { rootExpanded = true }
     let parts = path.split(separator: "/")
     for count in 1..<max(1, parts.count) {
       expandedDirectories.insert(parts.prefix(count).joined(separator: "/"))
@@ -72,13 +99,17 @@ extension WorkspaceModel {
       if dirty, let selectedID { try candidate.write(id: selectedID, data: Data(text.utf8)) }
       try action.apply(to: &candidate)
     } catch { self.error = importErrorMessage(error, includeLocation: !shielded); return false }
-    saveTask?.cancel(); saveTask = nil
+    cancelAutosave()
     busy = true; dragTicket = nil
     let progress = operation.begin(.encryptingFiles)
-    let captured = candidate, vaultStore = store
     do {
-      try await Task.detached { try vaultStore.save(captured, progress: progress) }.value
-      session = candidate; dirty = false
+      try await persist(candidate, progress: progress)
+      session = candidate; dirty = false; saveFailure = nil
+      if case .relocate(let old, let new) = action, let scope = projectSearch.folder,
+        scope == old || scope.hasPrefix(old + "/")
+      {
+        projectSearch.relocateScope(self, to: new + scope.dropFirst(old.count))
+      }
       let byID = Dictionary(uniqueKeysWithValues: candidate.files.map { ($0.id, $0.path) })
       for index in promptSelections.indices {
         if let path = byID[promptSelections[index].fileID] { promptSelections[index].path = path }
@@ -91,10 +122,10 @@ extension WorkspaceModel {
           expandedDirectories.formIntersection(candidate.allDirectories)
           notice = L("Project files saved.")
         }
-        if case .newFile = action,
+        if action.opensNewFile,
           let file = candidate.files.first(where: { $0.path == action.destination })
         {
-          selectedID = file.id; openIDs.append(file.id); text = ""; selectedRanges = []
+          open(file)
         }
       }
       refresh()

@@ -26,7 +26,7 @@ struct PromptBasketItem: Identifiable, Equatable, Sendable {
       else { throw ContentError.limitExceeded }
       bytes += file.data.count
       rangeCount += max(1, item.ranges.count)
-      let lines = 1 + content.utf8.reduce(0) { $0 + ($1 == 10 ? 1 : 0) }
+      let lines = TextLines.count(content)
       guard item.ranges.allSatisfy({ $0.lowerBound >= 1 && $0.upperBound <= lines }) else {
         throw PromptBasketError.unavailable
       }

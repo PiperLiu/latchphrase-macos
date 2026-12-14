@@ -178,3 +178,22 @@ final class ContentToolsTests: XCTestCase {
     return output
   }
 }
+
+final class CompactMessageTests: XCTestCase {
+  func testCompactMessageNeedsIndependentKeyAndRejectsMalformedInputs() throws {
+    let message = try ChatEnvelope.seal("selection only 🦉", compact: true)
+    let payload = try ChatEnvelope.compactPayload(message.message)
+    XCTAssertEqual(message.payload, payload)
+    XCTAssertEqual(message.mode, .separateKey)
+    XCTAssertFalse(message.message.contains(message.secret))
+    XCTAssertFalse(message.message.contains("selection only"))
+    XCTAssertEqual(try ChatEnvelope.open(payload: payload, secret: message.secret), "selection only 🦉")
+    XCTAssertThrowsError(try ChatEnvelope.seal("test", mode: .includedKey, compact: true))
+    XCTAssertThrowsError(try ChatEnvelope.compactPayload("latchphrase:v1:"))
+    XCTAssertThrowsError(try ChatEnvelope.compactPayload(message.message + "\nprint(1)"))
+    XCTAssertThrowsError(try ChatEnvelope.compactPayload("latchphrase:v2:" + payload))
+    XCTAssertThrowsError(try ChatEnvelope.compactPayload(try ChatEnvelope.seal("test").message))
+    let other = try ChatEnvelope.seal("different", compact: true)
+    XCTAssertThrowsError(try ChatEnvelope.open(payload: payload, secret: other.secret))
+  }
+}

@@ -18,16 +18,64 @@ The default build is ad-hoc signed for this Mac and has network uploads disabled
 ## First project
 
 1. Import a folder, file, or ZIP, or create an empty project. Choose a project name and a password of at least 12 characters.
-2. Files are copied into an encrypted vault in the app's sandbox container. Original files remain unchanged. Locked cards show project names by default. Turn off **Show project name when locked** for an opaque identifier, and optionally add a password hint. These visible fields are stored unencrypted on this Mac; files and internal paths remain encrypted.
-3. Select files in the navigator. Edit text, preview basic Markdown, zoom images, and play supported audio from memory. Changes are encrypted after a short debounce or with Command-S.
-4. Export a `.latchpkg` with its own password. The export gets fresh keys. There is no password reset and the local device key cannot recover an export.
+2. Files are copied into an encrypted vault in the app's sandbox container. Original files remain unchanged. New empty projects show their name by default. Import forms hide the name by default. Choose **Show project name when locked** to change this, and optionally add a password hint. These visible fields are stored unencrypted on this Mac; files and internal paths remain encrypted.
+3. Select files in the navigator. Edit text, preview basic Markdown, zoom images, and play supported audio from memory. Changes are encrypted in the background after a short pause or with Command-S. Wait for **Saved & encrypted** before relying on the new version. A failed write keeps your draft in memory for retry.
+4. Export the whole project or just the current file as a `.latchpkg` with its own password. The export gets fresh keys. There is no password reset and the local device key cannot recover an export.
 5. Lock with Shift-Command-L. The app also locks after five idle minutes, sleep, or session deactivation; switching apps immediately hides its work surface.
+
+## Reading and editing
+
+The Files sidebar follows the current document. Click a folder or the project name to fold it. Option-click a folder to include descendants. Right-click the project name or blank tree area to create or import at the root, expand all or collapse all. Right-click a folder to import there or limit a search to that subtree. Right-click a file to duplicate it or export just that file in an encrypted package. The scope button reveals the active file. The filename filter temporarily opens matching branches. Arrow keys browse the focused tree. Return opens a file or toggles a folder.
+
+Click a folder above the editor to browse its children. Click the filename or press Shift-Command-Period to browse siblings. Filter by typing, use Up or Down to move and press Return to open. The up-arrow button goes to the parent. Right-click a path component to reveal it in Files. Copy name and Copy relative path send plaintext to the local clipboard only on request.
+
+Quick Open accepts a name, path or abbreviation. With no query it prioritizes open tabs. Use Up and Down, Return and Escape. Type `:24` to jump within the active file, `notes.md:24` to open a file at a line or `notes.md:24:5` for a column. Lines and columns start at 1. Full-width input such as `：２４：５` also works. An exact relative path takes precedence over a numeric suffix.
+
+Right-click selected text to encrypt the exact selection, collect its lines for a prompt or search the project for a short single-line selection. A secondary click elsewhere moves the caret there. The editor menu includes private find, Go to Line and, for editable documents, replacement, line actions and save.
+
+Project search covers all UTF-8 documents including committed editor input before autosave. Results are literal, optionally case-sensitive, grouped by path and limited to 500 matches. Select a result to jump to it. Queries and snippets stay in memory and clear when the workspace is hidden.
+
+Use the text-size menu for read-only mode, font size, line numbers and wrapping. UTF-8 files over 2 MB open in read-only pages. Command-F searches the visible page, while project search and Go to Line span pages. A match crossing a page boundary selects its first part. A tab remembers its position during the unlocked session.
+
+| Action | Shortcut |
+| --- | --- |
+| Import files or open one encrypted package | Command-O in the library, Shift-Command-I in a project |
+| Create a project or file | Command-N |
+| Quick Open inside the project | Command-P or Command-O |
+| Go to line or line and column | Control-G |
+| Browse containing folder | Shift-Command-Period |
+| Rename the focused tree item | F2 |
+| Focus Files / Search in files | Shift-Command-E / Shift-Command-F |
+| Toggle sidebar | Command-B |
+| Previous / next tab | Shift-Command-[ / Shift-Command-] or Shift-Control-Tab / Control-Tab |
+| Close active tab | Command-W in the workbench or Option-Command-W |
+| Select line | Command-L |
+| Move lines up / down | Option-Up / Option-Down |
+| Duplicate lines up / down | Shift-Option-Up / Shift-Option-Down |
+| Indent / outdent | Command-] / Command-[ or Tab / Shift-Tab with a selection |
+| Toggle wrapping | Option-Z |
+| Find in text / Find and replace | Command-F / Option-Command-F |
+| Next / previous match | Command-G / Shift-Command-G |
+| Larger / smaller / default text | Command-Plus / Command-Minus / Command-0 |
+| Save now | Command-S |
+| Encrypt exact selection | Shift-Command-C |
+| Add whole lines to the selection list | Shift-Command-P |
+| Export an encrypted package | Option-Command-E |
+| Lock | Shift-Command-L |
+
+An ordinary import can add files to an existing or new folder inside the open project. Choose a different destination on a name conflict. Open a single encrypted package separately to create a new project. Cancelling or entering the wrong package password keeps the current project open.
 
 ## Copy and chat
 
-Select lines and use **Add selection** (Shift-Command-P), or add a whole file from the navigator context menu. Collect ranges from several files, choose a file tree and depth, preview the result, then copy. Optional identifier renaming and whitespace compaction are heuristic transformations and can alter semantics; they are not redaction.
+For a formatted prompt that includes file paths, select lines and use **Add lines** (Shift-Command-P), or add a whole file from the navigator context menu. Collect ranges from several files, choose a file tree and depth, preview the result, then copy. Optional identifier renaming and whitespace compaction are heuristic transformations and can alter semantics; they are not redaction.
 
-**Chat obfuscation** presents an illustrated explanation every time. Its default output puts AES-GCM ciphertext, a fresh key, and Python decoding instructions in one message. This can make literal keyword matching less direct, but anyone with the entire message can decode it. It is not end-to-end secrecy from an interceptor or the chat provider. The chat tool must actually be able to run Python with `cryptography`. An advanced separate-key mode is also available. Latchphrase does not connect to a chat service.
+For just the highlighted text, use **Encrypt selection** (Shift-Command-C). To encrypt text already on the clipboard, explicitly choose **Clipboard → Encrypt clipboard text** and check the preview. This cannot recall earlier plaintext copies.
+
+1. Choose **Latchphrase** and copy the encrypted message. Paste it into the intended destination.
+2. Return to **Message & key** in the status bar. Copy the key and deliver it over a different trusted channel. Locking discards the pair. Copying another separate-key message replaces it.
+3. The recipient opens an unlocked Latchphrase workspace, chooses **Clipboard → Decrypt message**, pastes the encrypted message and enters the key. The read-only preview stays in memory.
+
+**Chat with Python** is an alternate format for recipients with a Python execution tool and `cryptography`. It includes a decoding recipe. Both formats default to a separate key. Including the key in a chat message only disguises the text. Anyone who captures both parts can read the original, including a chat provider given both. Latchphrase makes no connection to a chat service.
 
 Clipboard content is outside the vault. Latchphrase marks its copies transient/concealed and clears its own unchanged clipboard after 60 seconds or on lock. These markers are advisory; other apps may already have copied the content.
 

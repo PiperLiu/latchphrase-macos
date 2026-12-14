@@ -17,11 +17,13 @@ struct FileActionSheet: View {
     case .newFile: L("New file")
     case .newFolder: L("New folder")
     case .rename: L("Rename")
+    case .duplicate: L("Duplicate file")
     case .move: L("Move to folder")
     }
   }
   private var parent: String {
-    request.kind == .rename ? WorkspaceModel.parentPath(request.path) : request.path
+    request.kind == .rename || request.kind == .duplicate
+      ? WorkspaceModel.parentPath(request.path) : request.path
   }
   private var proposed: ProjectFileOperation? {
     let target: String
@@ -36,6 +38,7 @@ struct FileActionSheet: View {
     switch request.kind {
     case .newFile: return .newFile(target)
     case .newFolder: return .newFolder(target)
+    case .duplicate: return .duplicate(request.path, target)
     case .rename, .move: return target == request.path ? nil : .relocate(request.path, target)
     }
   }
@@ -58,7 +61,8 @@ struct FileActionSheet: View {
         Label(
           title,
           systemImage: request.kind == .newFolder
-            ? "folder.badge.plus" : request.kind == .move ? "folder" : "pencil"
+            ? "folder.badge.plus"
+            : request.kind == .move ? "folder" : request.kind == .duplicate ? "doc.on.doc" : "pencil"
         )
         .font(.system(size: 17, weight: .semibold))
         if request.kind == .move {
@@ -102,6 +106,11 @@ struct FileActionSheet: View {
       .autocorrectionDisabled().writingToolsBehavior(.disabled)
       .interactiveDismissDisabled(model.busy)
       .onAppear {
+        if request.kind == .duplicate {
+          let original = (request.path as NSString).lastPathComponent as NSString
+          let suffix = original.pathExtension.isEmpty ? "" : "." + original.pathExtension
+          name = original.deletingPathExtension + " " + L("Copy suffix") + suffix
+        }
         if request.kind == .rename { name = (request.path as NSString).lastPathComponent }
         destination = WorkspaceModel.parentPath(request.path); focused = true
       }

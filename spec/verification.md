@@ -1,4 +1,35 @@
-# Encrypted file management — 2026-11-17
+# Verification history
+
+## Context menus, breadcrumbs and file navigation — 2026-12-14
+
+The target checkout passed `make format`, `make validate` and `make probe`. All 169 XCTest cases passed (44 storage, 82 native/workspace, 43 content), along with 17 Swift Testing cases and six Python tests. Both localization catalogs have 446 keys. The signed build passed bundle verification. The packaged probes reported network denial, disabled uploads and a successful encrypted storage round trip.
+
+- Nine `ContextNavigationTests` cover ASCII and full-width jumps, exact paths with numeric suffixes, composed-character columns, page-spanning lines, folder lookup, scope boundaries, rename and shielding. They exercise duplication and collision recovery with encrypted read-back, single-file export from a different tab, path copying to a named pasteboard, restricted menus, selection actions and native secondary clicks on the last glyph and blank space. A separate editor test rejects a pending jump in the wrong view.
+- Off-screen AppKit views with synthetic data exercised filtering and opening a sibling, submitting a file with a full-width line and column suffix and verifying the resulting pending caret offset. The focused tree received arrow events and an F2 event dispatched through its window. The rename handler received the highlighted file. Inspected folder-scoped search, a narrow 900 × 580 workbench, a dark tree and the Quick Open and breadcrumb surfaces.
+- These checks did not operate a personal vault, read general clipboard text, exercise hardware authentication or walk every context menu on a physical Mac. Long text is split on scalar and CRLF boundaries. A multi-scalar grapheme straddling two pages can count as separate characters when navigating by column.
+
+## Workspace navigation and unlock — 2026-12-14
+
+The target checkout passed `make format`, `make validate` and `make probe`. The run covered 160 XCTest cases (44 storage, 73 native/workspace, 43 content), 17 Swift Testing cases and six Python tests. Both catalogs have 408 keys. Packaged probes confirmed sandbox network denial, disabled local uploads and the encrypted storage round trip. The signed build had a matching device-unlock profile.
+
+- `NavigationTests` covers a 10,000-file tree, path filtering, independent disclosure sets, fuzzy ranking, deterministic merging across batches, exact overflow, cancellation, changed drafts and shielding. It verifies UTF-16 selection with emoji, CRLF and mixed line breaks, page-spanning search, line jumps and invalid line numbers. Single-edit line updates were compared with a full scan across every scalar-aligned replacement range in a mixed-ending sample.
+- Native editor checks exercise whole-line movement, duplication, indentation, undo, read-only state, over-budget refusal, delayed private find and selection targeting. The existing input method, autosave, storage, drag and clipboard regression suites remain in place.
+- Synthetic off-screen AppKit windows hosted the SwiftUI views in Simplified Chinese and English. Inspected the dark unlock layout with simulated enrollment, the unavailable-device explanation, nested files, a light search pane with a cross-file selection, Quick Open and the 900 × 580 three-pane layout. Exercised arrow navigation and folding in the tree, filtering a collapsed root and clearing it, opening a filtered result, sidebar visibility, Quick Open candidate selection, Go to Line and selection/focus after Return from search. A stale row after Quick Open reordering was corrected before the final review.
+- An additional local timing check used a warmed in-memory project index and 10,000 synthetic paths sharing a repeated 1,650-byte bilingual UTF-8 sample (16.5 MB of logical data). Three isolated debug runs of the final implementation took about 23–24 ms for a filename filter, 31–32 ms for fuzzy ranking and 61–64 ms for a case-insensitive project query with no matches. An earlier sequential scan on the same fixture measured 245–282 ms without a competing release build. These figures exclude unlock, index construction, debounce, UI layout and drawing. Concurrent builds produced wider variations. This is a smoke check, with no guaranteed latency for arbitrary projects.
+- The visual tests used synthetic credentials and project data. No personal vault, device authentication, general clipboard contents or live upload were needed. The checks did not cover every menu shortcut on a physical keyboard, VoiceOver or a 10,000-row interactive scroll test.
+
+## Reading, editing, transfer and import — 2026-12-14
+
+On macOS 27.2.1 with Swift 6.4, the target checkout passed `make format` and `make validate`. The run included 152 XCTest cases (44 storage, 65 native/workspace, 43 content), 17 Swift Testing network cases and six Python signing-profile tests. Strict formatting, project contracts and 386 paired English and Simplified Chinese keys passed. The release build used the checkout's configured Apple identity and matching profile. The bundle verifier confirmed Hardened Runtime, offline app and helper, and disabled uploads. After moving the broker diagnostic ahead of library activation, `make app` and all three `make probe` checks passed again on the signed application.
+
+- `WorkbenchTests` covers background save and reopen, rapid edits followed by a tab close, failed autosave and retry, Unicode byte identity, large paged text, atomic duplicate rejection and folder retry, mixed package routing, wrong package password, single-file export and idle return.
+- `PrivateEditingTests` exercises private Find without changing the shared Find revision, wrapping matches, undo grouping for bulk replacement, size refusal before mutating the editor, exact selection versus whole-line prompts, display changes, privacy hiding and separate-key transfer across activation and lock. Clipboard contents in the tests use unique named pasteboards.
+- `CompactMessageTests` covers local round-trip, wrong key, unsupported version, invalid payloads, rejection of a Python message by the native parser, and refusal to include keys in the compact format. Before fixing the replacement grouping, one undo incorrectly rolled back two consecutive replacement actions in the same event.
+- Synthetic off-screen AppKit windows hosted the SwiftUI views for visual inspection in English and Simplified Chinese. Checked the library, light workbench, dark 900 × 580 workbench, find/replace, selection list, failed-save banner, unlock, creation, import, export and both clipboard sheets. A disposable rendering harness was kept outside the production tree. The shipped probe used synthetic storage in its own temporary directory and reported `SANDBOX_NETWORK_DENIED`, `BROKER_DISABLED_WITHOUT_TRUSTED_SIGNING` and `SANDBOX_ENCRYPTED_STORAGE_ROUNDTRIP_PASSED`.
+
+These checks did not exercise a person's device-unlock prompt, the live general clipboard, a live remote upload, every Finder gesture, or a full interactive run through the packaged menus and panels. The observations below record earlier versions and may describe defaults that have since changed.
+
+## Encrypted file management — 2026-11-17
 
 ## Device unlock signing and enrollment — 2026-11-17
 

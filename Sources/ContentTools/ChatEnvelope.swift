@@ -18,18 +18,42 @@ public struct ChatEnvelopeResult: Sendable {
 public enum ChatEnvelope {
   private static let authenticatedContext = Data("latchphrase.chat.v1".utf8)
 
+  private static let compactPrefix = "latchphrase:v1:"
+
+  /// The compact representation has no script, key or file metadata. Never evaluate an
+  /// incoming message as code. Only accept the versioned, bounded base64 payload.
+  public static func compactPayload(_ message: String) throws -> String {
+    let maximum = ((PromptComposer.maximumOutputBytes + 28 + 2) / 3) * 4
+    guard message.utf8.count <= maximum + compactPrefix.utf8.count,
+      message.hasPrefix(compactPrefix)
+    else { throw ContentError.invalidEnvelope }
+    let payload = String(message.dropFirst(compactPrefix.count))
+    guard let bytes = Data(base64Encoded: payload), bytes.count >= 28,
+      bytes.count <= PromptComposer.maximumOutputBytes + 28,
+      bytes.base64EncodedString() == payload
+    else { throw ContentError.invalidEnvelope }
+    return payload
+  }
+
   /// Generates a fresh random 256-bit key. It is never derived from a memorable password.
   public static func seal(
-    _ text: String, mode: ChatEnvelopeMode = .separateKey
+    _ text: String, mode: ChatEnvelopeMode = .separateKey, compact: Bool = false
   ) throws -> ChatEnvelopeResult {
     guard text.utf8.count <= ImportLimits.default.maximumFileBytes else {
       throw ContentError.limitExceeded
+    }
+    if compact && (mode != .separateKey || text.utf8.count > PromptComposer.maximumOutputBytes) {
+      throw ContentError.invalidEnvelope
     }
     let key = SymmetricKey(size: .bits256)
     let sealed = try AES.GCM.seal(Data(text.utf8), using: key, authenticating: authenticatedContext)
     guard let combined = sealed.combined else { throw ContentError.invalidEnvelope }
     let payload = combined.base64EncodedString()
     let secret = key.withUnsafeBytes { Data($0).base64EncodedString() }
+    if compact {
+      return ChatEnvelopeResult(
+        message: compactPrefix + payload, secret: secret, payload: payload, mode: mode)
+    }
     let keyInstruction: String
     let disclosure: String
     if mode == .includedKey {

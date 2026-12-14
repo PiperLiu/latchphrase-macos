@@ -74,7 +74,7 @@ public enum PromptComposer {
     }
     for selection in selections {
       try Task.checkCancellation()
-      let lines = 1 + selection.content.utf8.reduce(0) { $0 + ($1 == 10 ? 1 : 0) }
+      let lines = TextLines.count(selection.content)
       let ranges = selection.ranges.isEmpty ? [1...lines] : selection.ranges
       guard ranges.allSatisfy({ $0.lowerBound >= 1 && $0.upperBound <= lines }) else {
         throw ContentError.invalidSelection
@@ -141,15 +141,17 @@ public enum PromptComposer {
     var selected = 0
     var line = 1
     var start = bytes.startIndex
-    for index in bytes.indices where bytes[index] == 10 {
+    TextLines.enumerateBreaks(text) { index, end in
       if line == ranges[selected].upperBound {
         result.append((ranges[selected], String(decoding: bytes[start..<index], as: UTF8.self)))
         selected += 1
-        if selected == ranges.count { return result }
+        if selected == ranges.count { return false }
       }
       line += 1
-      if line == ranges[selected].lowerBound { start = bytes.index(after: index) }
+      if line == ranges[selected].lowerBound { start = end }
+      return true
     }
+    if selected == ranges.count { return result }
     result.append((ranges[selected], String(decoding: bytes[start..<bytes.endIndex], as: UTF8.self)))
     return result
   }
