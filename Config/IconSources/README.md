@@ -1,13 +1,9 @@
 # Latchphrase icon masters
 
-These three PNG masters were created with OpenAI image generation on 2026-11-16, editing the user-approved sage safe / satin-silver combination-dial reference. They are bundled source artwork, not remotely loaded assets. No external service or image generator is needed to build the app.
+The selected paper and clasp design was generated with OpenAI ImageGen on 2026-12-14. The large master is the approved concept C. The other two are dedicated optical variations generated from it. All three are local full-bleed PNGs. No generator or network service is required to build.
 
-- `large.png`: full safe door, twelve marks, hinges, recessed handle and satin metal. Used at 128, 256 and 512 points, at both scales.
-- `medium.png`: four bold marks and simplified hardware/material. Used at 32 points, at both scales.
-- `small.png`: no marks, hardware or seam; enlarged light keyhole on charcoal cylinder. Used at 16 points, at both scales.
+- `large.png` uses a folded white sheet, two indigo strokes, an orange tab with a keyhole and a blue ground.
+- `medium.png` increases the size of the keyhole and simplifies detail for 32 points.
+- `small.png` removes the strokes and centers the enlarged keyhole on a wider tab for 16 points.
 
-Generation constraints preserved the sage/silver/ivory palette, frontal closed safe and fixed top index. Large artwork preserved the approved composition, replacing the outside gray margin with continuous green for production masking. Medium and small variants progressively removed detail and enlarged the central lock. The small keyhole deliberately reverses contrast to remain visible.
-
-Sources are full-bleed squares. `Scripts/build-icon.swift` applies the transparent exterior and consistent rounded tile footprint once. Large art is clipped in its original canvas coordinates; simplified art is fitted within the tile. No desktop background is baked into the final icon. Generated catalogs, ICNS and compiled asset storage live under ignored `build/icons/`.
-
-See `spec/icon.md` for the build and verification contract.
+`Scripts/build-icon.swift` applies the rounded tile and transparent exterior once. See [the icon specification](../../spec/icon.md) for packaging and verification.

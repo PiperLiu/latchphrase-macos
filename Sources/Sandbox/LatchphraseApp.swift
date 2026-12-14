@@ -7,6 +7,9 @@ import VaultCore
 
 @main
 enum LatchphraseEntry {
+  static let version =
+    Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.0.0"
+
   @MainActor static func main() {
     let arguments = CommandLine.arguments
     if arguments.contains("--mcp-stdio") { exit(AgentMCP.run(arguments: arguments)) }
@@ -264,7 +267,17 @@ struct PreferencesView: View {
       LabeledContent(L("Security"), value: L("Locks after 5 minutes of inactivity"))
       LabeledContent(L("Privacy"), value: L("Hides the workspace when inactive"))
       if model.workspaceVisible { DeviceUnlockSettings(model: model).id(model.session?.id) }
-      Text("Latchphrase 0.1.0").foregroundStyle(.secondary)
+      HStack {
+        Text(verbatim: "Latchphrase \(LatchphraseEntry.version)").foregroundStyle(.secondary)
+        Spacer()
+        let chinese =
+          language == "zh-Hans"
+          || (language == "system" && Locale.preferredLanguages.first?.hasPrefix("zh") == true)
+        let locale = chinese ? "zh" : "en"
+        if let url = URL(string: "https://latchphrase.birdybank.top/\(locale)/privacy/") {
+          Link(L("Privacy policy (opens in browser)"), destination: url)
+        }
+      }
     }.formStyle(.grouped).frame(width: 580, height: 440).padding(12).id(language)
   }
 }

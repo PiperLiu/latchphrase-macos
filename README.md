@@ -4,6 +4,8 @@ A native macOS workspace for reading and editing encrypted projects. Built from 
 
 **macOS 26+ · Swift 6 · English / Simplified Chinese · local-first**
 
+[Website](https://latchphrase.birdybank.top/en/) · [Tutorials and shortcuts](https://latchphrase.birdybank.top/en/guide/) · [Privacy](https://latchphrase.birdybank.top/en/privacy/) · [Support](https://latchphrase.birdybank.top/en/support/)
+
 ## Run
 
 ```sh
@@ -111,7 +113,9 @@ This first release is bounded to 32 MiB per file and 128 MiB of project plaintex
 
 ## License
 
-MIT. Vendored Argon2 retains its upstream CC0 / Apache-2.0 terms; see [third-party notices](THIRD_PARTY_NOTICES.md).
+The source is available under the [MIT License](LICENSE). You can build it for free. The official Mac App Store edition starts free and may become a paid download. The maintainer intends to keep the source open and retain store proceeds as personal income. Contributing does not create a right to compensation or a share of sales. Read [Contributing](CONTRIBUTING.md) before submitting a change.
+
+Vendored Argon2 retains its upstream CC0 / Apache-2.0 terms. See [third-party notices](THIRD_PARTY_NOTICES.md).
 
 ## Run from Xcode
 
@@ -119,4 +123,4 @@ Open `Latchphrase.xcodeproj`, select the shared **Latchphrase** scheme and **My 
 
 The scheme uses macOS Launch Services. Xcode may show “Finished running open” while Latchphrase runs independently. Quit Latchphrase with Command-Q before rerunning to load a fresh build; Xcode Stop does not stop the app.
 
-Project properties are editable after unlocking via the toolbar’s **Project settings** button: rename the project, show/hide its locked name, or change/clear its password hint. Export packages contain an encrypted name and no local hint. This unreleased build uses format 3 only; earlier development vaults/packages are unsupported. See [project properties](spec/project-properties.md).
+Project properties are editable after unlocking via the toolbar’s **Project settings** button: rename the project, show/hide its locked name, or change/clear its password hint. Export packages contain an encrypted name and no local hint. Version 1.0.0 supports format 3 only. Earlier development vaults and packages are unsupported. See [project properties](spec/project-properties.md).

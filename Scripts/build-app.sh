@@ -19,6 +19,9 @@ mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" "$BROKER/Contents/MacOS
 cp "$BINARY_PATH/Latchphrase" "$APP/Contents/MacOS/Latchphrase"
 cp "$BINARY_PATH/NetworkBroker" "$BROKER/Contents/MacOS/NetworkBroker"
 cp Config/Info.plist "$APP/Contents/Info.plist"
+mkdir -p "$APP/Contents/Resources/Notices"
+cp LICENSE THIRD_PARTY_NOTICES.md "$APP/Contents/Resources/Notices/"
+cp Vendor/Argon2/LICENSE "$APP/Contents/Resources/Notices/Argon2-LICENSE"
 ./Scripts/build-icons.sh
 cp build/icons/compiled/AppIcon.icns build/icons/compiled/Assets.car "$APP/Contents/Resources/"
 python3 - "$APP/Contents/Info.plist" <<'PYTHON'
@@ -32,6 +35,28 @@ info_path.write_bytes(plistlib.dumps(info))
 PYTHON
 if [[ -f Config/PrivacyInfo.xcprivacy ]]; then cp Config/PrivacyInfo.xcprivacy "$APP/Contents/Resources/"; fi
 cp Config/NetworkBroker-Info.plist "$BROKER/Contents/Info.plist"
+python3 - "$APP/Contents/Info.plist" "$BROKER/Contents/Info.plist" <<'PYTHON'
+from pathlib import Path
+import plistlib
+import subprocess
+import sys
+
+def read(*args):
+    return subprocess.check_output(args, text=True).strip()
+
+xcode, build = read("xcodebuild", "-version").splitlines()[:2]
+version = [int(n) for n in xcode.split()[1].split(".")] + [0, 0]
+sdk = read("xcrun", "--sdk", "macosx", "--show-sdk-version")
+sdk_build = read("xcrun", "--sdk", "macosx", "--show-sdk-build-version")
+for path in map(Path, sys.argv[1:]):
+    data = plistlib.loads(path.read_bytes())
+    data.update(CFBundleInfoDictionaryVersion="6.0", CFBundleSupportedPlatforms=["MacOSX"],
+                DTPlatformName="macosx", DTPlatformVersion=sdk, DTPlatformBuild=sdk_build,
+                DTSDKName="macosx" + sdk, DTSDKBuild=sdk_build,
+                DTXcode=f"{version[0]:02d}{version[1]}{version[2]}", DTXcodeBuild=build.split()[-1],
+                DTCompiler="com.apple.compilers.llvm.clang.1_0", BuildMachineOSBuild=read("sw_vers", "-buildVersion"))
+    path.write_bytes(plistlib.dumps(data))
+PYTHON
 shopt -s nullglob
 for resource in "$BINARY_PATH"/*.bundle; do
   cp -R "$resource" "$APP/Contents/Resources/"

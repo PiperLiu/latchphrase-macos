@@ -5,6 +5,7 @@
   <key>CFBundleName</key><string>NetworkBroker</string>
   <key>CFBundleExecutable</key><string>NetworkBroker</string>
   <key>CFBundlePackageType</key><string>XPC!</string>
+  <key>CFBundleShortVersionString</key><string>1.0.0</string>
   <key>CFBundleVersion</key><string>1</string>
   <key>LSMinimumSystemVersion</key><string>26.0</string>
   <key>LatchphraseClientRequirement</key><string>never</string>

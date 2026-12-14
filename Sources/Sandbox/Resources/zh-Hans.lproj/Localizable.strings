@@ -577,3 +577,4 @@
 "Set up" = "配置";
 "Share" = "分享";
 "The file tree marks shared files and excerpts until the read is used, revoked, locked or expired." = "文件树会标出已授权的全文或片段。读取、撤销、锁定或到期后，标记会消失。";
+"Privacy policy (opens in browser)" = "隐私政策（在浏览器中打开）";

@@ -1,5 +1,12 @@
 # Verification history
 
+## Mac App Store 1.0.0 (1) — 2026-12-14
+
+- On Apple Silicon with macOS 27.2.1 and Xcode 27.1, formatting, lint, both language catalogs, all 213 tests (190 XCTest, 17 Swift Testing, 6 Python) and packaging passed. The provisioned Apple Development app passed network denial, disabled broker, encrypted storage round trip and noninteractive Keychain preflight.
+- The release archive included matching UUIDs for both dSYMs. Xcode produced a Mac App Store installer. Its distribution signature, the expanded app's strict signature and bundle contract passed. Both processes remained sandboxed without network entitlements. Xcode completed upload, and App Store Connect processed build 1 and allowed selection for 1.0.0.
+- The storefront uses five 2880 × 1800 screenshots per language. Native views rendered synthetic text for the English and Simplified Chinese assets. Offline browser checks covered eight localized pages at four viewport widths, navigation, encryption and decryption of sample data, simulated one-read grants and revocation.
+- This evidence does not establish hardware Touch ID success, Intel support for this arm64 package, third-party client behavior, independent cryptographic review, Apple approval or store availability. No personal vault was opened for release verification.
+
 ## Swift 6.3 build compatibility — 2026-12-14
 
 The first GitHub Actions build with Swift 6.3.3 failed to infer the return type of `NSLock.withLock` in the upload completion delegate. Qualifying `self.status` distinguishes the locked property read from the new local constant. The local Swift 6.4 debug build and strict lint passed with the change. The lock, status checks, upload policy and entitlements are unchanged.
@@ -321,7 +328,7 @@ The packaged app was opened and operated through native macOS UI automation. Scr
 
 A scan of the newly created application container's three persistent files found none of the synthetic plaintext markers, project title, or original filename. The two ciphertext envelopes also independently contained no such markers. This limited check is evidence about this implementation path; it is not proof against swap, privileged memory access, filesystem snapshots, or every macOS cache.
 
-## Remaining release checks and limits
+## Remaining checks for the original local build (historical)
 
 - Touch ID / protected Keychain enrollment is implemented but not hardware-verified. This host has no Developer ID signing identity. The delivered app uses ad-hoc signing; the app reports enrollment failures and always retains password unlock.
 - No live S3 upload was attempted: a valid user-owned presigned destination was not provided. Policy tests, real-package validation, XPC rejection and main-process network denial were verified.

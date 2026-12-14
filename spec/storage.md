@@ -1,6 +1,6 @@
 # Encrypted storage and portable format
 
-Status: implemented in `Sources/VaultCore/VaultModels.swift`, `VaultCrypto.swift`, `VaultStore.swift`, and `VaultFileIO.swift`. Verified by the storage, filesystem, and credential tests in `Tests/VaultCoreTests`. Readable and writable format: **3 only**. Earlier development formats are deliberately unsupported; no migration or backward-compatibility path is provided for this unreleased product.
+Status: implemented in `Sources/VaultCore/VaultModels.swift`, `VaultCrypto.swift`, `VaultStore.swift`, and `VaultFileIO.swift`. Verified by the storage, filesystem, and credential tests in `Tests/VaultCoreTests`. Readable and writable format: **3 only**. Earlier development formats are deliberately unsupported; version 1.0.0 has no migration path from those formats.
 
 ## Storage boundary
 

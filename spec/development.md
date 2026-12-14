@@ -1,6 +1,6 @@
 # Development and validation
 
-Status: implemented in 0.1.0. Build entry points are `Package.swift`, `Makefile`, `Scripts/`, and `Config/`. Production code, documentation, and identifiers are English; user-facing UI supports English and Simplified Chinese.
+Status: implemented in 1.0.0. Build entry points are `Package.swift`, `Makefile`, `Scripts/`, and `Config/`. Production code, documentation, and identifiers are English; user-facing UI supports English and Simplified Chinese.
 
 ## Toolchain
 
@@ -53,3 +53,13 @@ Git ignore rules exclude `.env` and its dot-suffixed variants, private-key files
 ## Shared Xcode run entry
 
 `Latchphrase.xcodeproj` contains a shared Latchphrase scheme and an external-build target. Command-R calls `Scripts/xcode-build.sh`, maps Debug/Release to SwiftPM configuration names, and reuses the complete signed packaging pipeline. Its runnable is the system `/usr/bin/open`, with the app path resolved through PROJECT_DIR in scheme arguments and an explicit build-target MacroExpansion. Launch Services opens `dist/Latchphrase.app`. The launcher exits after opening; Xcode Stop does not terminate the app. Quit the app before rerunning to load a newly built executable. No user-specific absolute paths are stored. Run does not attach LLDB or add get-task-allow; breakpoints are therefore unavailable in this scheme. Use the Swift package for module tests and the Make validation pipeline for release gates. This wrapper does not implement Xcode Archive or Test actions.
+
+## Mac App Store archive
+
+Use a matching Apple Development identity and a macOS development provisioning profile for the main app. Run `make validate`, `make probe` and `make probe-device-preflight` with the identity and profile configured. The Mac App Store build intentionally keeps both processes offline. The Developer ID upload configuration is a different product path.
+
+After validation, run `python3 Scripts/store-archive.py /path/to/new/Latchphrase.xcarchive`. The tool checks the app signature and profile, rejects an enabled upload broker, verifies the UUIDs of both executables against their release dSYMs, and stages a new archive. The architecture follows the actual build host. Check it before distribution.
+
+Export with Xcode Organizer or `xcodebuild -exportArchive -archivePath "$ARCHIVE" -exportPath "$OUTPUT" -exportOptionsPlist "$OPTIONS" -allowProvisioningUpdates` using an authenticated developer team. Use a private options plist with `method=app-store-connect`, `destination=export`, `signingStyle=automatic`, `manageAppVersionAndBuildNumber=false` and `uploadSymbols=true`. Check the resulting package with `pkgutil --check-signature`. Expand it privately with `pkgutil --expand-full` and re-run `codesign --verify --deep --strict` and `Scripts/check-bundle.py` on the expanded app. Inspect the final entitlements on both processes. Never put the package, profile, signing logs or team credentials in version control.
+
+To send that archive to Apple, use `destination=upload` and a fresh output location. Verify processing and select the matching build in App Store Connect. Each later upload needs a fresh build number on both bundles. Review export compliance for the actual cryptographic implementations and territories before submission. Archive upload, review submission and storefront availability are distinct steps. See [marketing](../marketing/README.md) for localized assets and the static site.

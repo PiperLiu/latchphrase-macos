@@ -52,5 +52,10 @@ assert broker_info["LatchphraseNetworkUploadsEnabled"] is enabled
 assert (app / "Contents/Resources/AppIcon.icns").is_file()
 assert (app / "Contents/Resources/Assets.car").is_file()
 assert app_info["CFBundleIconName"] == "AppIcon"
+assert app_info["LSApplicationCategoryType"] == "public.app-category.productivity"
+for key in ("CFBundleShortVersionString", "CFBundleVersion"):
+    assert app_info[key] and app_info[key] == broker_info[key], "Mismatched bundle versions."
+for name in ("LICENSE", "THIRD_PARTY_NOTICES.md", "Argon2-LICENSE"):
+    assert (app / "Contents/Resources/Notices" / name).stat().st_size > 0
 assert (app / "Contents/Resources/PrivacyInfo.xcprivacy").is_file()
 print("Bundle verified: UI offline; helper upload " + ("enabled for trusted Developer ID" if enabled else "disabled and OS-blocked") + "; Hardened Runtime enabled.")

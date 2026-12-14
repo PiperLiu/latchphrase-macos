@@ -1,0 +1,122 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import {fileURLToPath} from 'node:url';
+process.chdir(path.dirname(fileURLToPath(import.meta.url)));
+const github='https://github.com/PiperLiu/latchphrase-macos';
+const mail='piperliu@foxmail.com';
+const origin='https://latchphrase.birdybank.top';
+const store='https://apps.apple.com/app/id6847141948';
+const pages=['','guide/','support/','privacy/'];
+const asset=(s)=>'/assets/'+s;
+const save=(p,s)=>{fs.mkdirSync(path.dirname('site/'+p),{recursive:true});fs.writeFileSync('site/'+p,s)};
+const esc=s=>s.replaceAll('&','&amp;').replaceAll('"','&quot;').replaceAll('<','&lt;');
+const icon='<img src="/assets/icon.png" alt="" width="41" height="41">';
+const langIcon='<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><ellipse cx="12" cy="12" rx="4.3" ry="10"/><path d="M2 12h20"/></svg>';
+let stars='';
+for(let i=0;i<148;i++){stars+=`<circle cx="${(i*193+37)%928}" cy="${(i*i*159+49*i+71)%720}" r="${i%7===0?1.6:.8}" fill="white" opacity="${(i%6+1)/8}"/>`}
+const orbit=`<svg class="sky" aria-hidden="true" viewBox="0 0 940 720" preserveAspectRatio="xMidYMid slice">${stars}<g stroke="#8092ff" stroke-width="1" opacity=".42" fill="none"><ellipse cx="530" cy="326" rx="436" ry="278" transform="rotate(-22 530 326)"/><circle cx="656" cy="422" r="342" stroke-dasharray="3 8"/><circle cx="656" cy="422" r="348"/></g><path d="m655 8 0 23m-11-11h22" stroke="#ff9468" stroke-width="2"/></svg>`;
+for(const l of ['en','zh']){
+  const zh=l==='zh', other=zh?'en':'zh', loc=zh?'zh-Hans':'en', t=(a,b)=>zh?b:a;
+  const base='/'+l+'/';
+  const file=(id)=>asset(l+'-'+id+'.png');
+  const fig=(id,title)=>'<img loading="lazy" alt="'+esc(title)+'" src="'+file(id)+'">';
+  const a=(href,title,cs='')=>'<a class="'+cs+'" href="'+href+'">'+title+'</a>';
+  const links=[t('Overview','概览'),t('Guide','使用指南'),t('Support','技术支持'),t('Privacy','隐私政策')];
+  const tag=(text)=>'<div class="kicker">'+text+'</div>';
+  const page=(i,title,desc,body)=>{
+    const here=base+pages[i],alt='/'+other+'/'+pages[i];
+    const nav=pages.map((s,j)=>'<a '+(i===j?'aria-current="page" ':'')+'href="'+base+s+'">'+links[j]+'</a>').join('');
+    const Brand=a(base,icon+'Latchphrase','brand');
+    const en=origin+'/en/'+pages[i],cn=origin+'/zh/'+pages[i];
+    const head='<!doctype html><html lang="'+loc+'"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+esc(title)+'</title><meta name="description" content="'+esc(desc)+'"><meta property="og:title" content="'+esc(title)+'"><meta property="og:description" content="'+esc(desc)+'"><meta property="og:image" content="'+origin+file('editor')+'"><meta property="og:url" content="'+origin+here+'"><meta name="theme-color" content="#090c13"><link rel="canonical" href="'+origin+here+'"><link rel="alternate" hreflang="en" href="'+en+'"><link rel="alternate" hreflang="zh-Hans" href="'+cn+'"><link rel="alternate" hreflang="x-default" href="'+en+'"><link rel="icon" href="/assets/icon.png"><link rel="stylesheet" href="/assets/main.css">'+(i===0?'<script defer src="/assets/demo.js"></script>':'')+'</head>';
+    const header='<header><nav class="wrap">'+Brand+'<div class="links">'+nav+'</div><div class="langs">'+a(alt,langIcon+t('简体中文','English'))+'</div></nav></header>';
+    const footer='<footer><div class="wrap"><span>© 2026 PiperLiu　·　Latchphrase</span><div class="links">'+a(base+'guide/',links[1])+a(base+'support/',links[2])+a(base+'privacy/',links[3])+a(github,'GitHub ↗')+'</div></div></footer>';
+    save(here.slice(1)+'index.html',head+'<body>'+header+'<main>'+body+'</main>'+footer+'</body></html>');
+  };
+  const shots=[
+    ['journal',t('Notes','笔记'),t('Write inside the vault.','在加密项目里写作'),t('Keep Markdown notes and reference files in one tree. Switch tabs or pause typing to save your latest edit in encrypted form.','把 Markdown 笔记和参考文件放进同一棵文件树。短暂停止输入或切换标签时，修改会加密保存。'),'start'],
+    ['search',t('Search','搜索'),t('Find that one line.','找到那一句话'),t('Search the unlocked project, including the current draft. Enter a filename and line number in Quick Open to go straight there.','跨文件搜索会包含当前草稿。在快速打开中输入文件名和行号，就能直达目标。'),'keys'],
+    ['export',t('Backup','备份'),t('Give the backup its own key.','备份使用独立密钥'),t('Export a project or file to a .latchpkg package with a separate password. Import it as a new project on another Mac.','将项目或单个文件用独立密码导出为 .latchpkg 加密包。在另一台 Mac 上导入，创建新项目。'),'backup'],
+    ['copy',t('Clipboard','剪贴板'),t('Send the two parts separately.','密文与密钥分开发送'),t('Review the selection. Copy the encrypted message, paste it, then send the key over a different trusted channel.','先核对选区，复制密文并粘贴，之后再用另一条可信渠道传递密钥。'),'copy'],
+    ['agent',t('Agent access','Agent 访问'),t('Approve one snapshot.','只授权一份快照'),t('Pair a local MCP client, review the exact text and allow one read. The rest of your project stays out of reach of the tools.','在本机配对 MCP 客户端，逐页核对将要发出的文本，允许读取一次。工具不能浏览项目中的其他内容。'),'agent']
+  ];
+  const tabs=items=>'<div class="tabs">'+items.map(([id,label],n)=>'<button aria-pressed="'+(n===0)+'" data-switch="'+id+'">'+label+'</button>').join('')+'</div>';
+  const tour=tabs(shots)+shots.map(([id,label,title,copy,link],n)=>'<div class="tour" data-page="'+id+'" '+(n?'hidden':'')+'><div class="art">'+fig(id,label+' · '+title)+'</div><div><div class="serial">0'+(n+1)+' / 05</div><h3>'+title+'</h3><p>'+copy+'</p>'+a(base+'guide/#'+link,t('See the steps →','查看操作步骤 →'))+'</div></div>').join('');
+  const demo=[
+    ['save',t('Save a file','文件保存'),[
+     [t('Unlock in memory','解锁到内存'),t('Argon2id derives a key from your password to unlock the project key.','用 Argon2id 从密码派生密钥，解开项目密钥。')],
+     [t('Seal every revision','每次保存重新加密'),t('AES-GCM protects file bytes and the private manifest with fresh nonces.','使用新的随机 nonce，通过 AES-GCM 保护文件内容与私有清单。')],
+     [t('Replace the encrypted file','替换原有密文'),t('The app writes ciphertext and atomically replaces the vault. An optional visible name or hint remains readable.','应用先写密文，再原子替换项目文件。选择公开的项目名或提示仍然可见。')]]],
+    ['copy',t('Seal a message','加密复制'),[
+     [t('Review your exact selection','核对选区'),t('Ordinary clipboard text is readable by other apps. Choose Encrypt & Copy for a separate message and key.','其他应用可能读到普通剪贴板文字。选择「加密并复制」，将密文与密钥分开。')],
+     [t('Paste ciphertext first','先粘贴密文'),t('Each message gets a new random key. Copying the key replaces the previous clipboard item.','每条消息都有新的随机密钥。复制密钥会替换之前的剪贴板条目。')],
+     [t('Take a second route','密钥另走一条渠道'),t('Use another trusted channel for the key. Anyone who gets both parts can read the message.','使用另一条可信渠道传递密钥。拿到两部分的人都能阅读原文。')]]],
+    ['agent',t('Share with an Agent','Agent 访问'),[
+     [t('Pair locally','本机配对'),t('The MCP client shows eight digits. Verify them in the app. No files are shared yet.','MCP 客户端显示八位数字。回到应用核对，此时还没有分享任何文件。')],
+     [t('Review the snapshot','检查快照'),t('Check all pages. Replacing identifiers may leave secrets in strings and comments.','核对所有页面。即使替换了标识符，注释和字符串也可能含有秘密。')],
+     [t('Allow one read','允许一次读取'),t('The client receives plaintext and could forward it. You can revoke unused access, but cannot recall what has been read.','客户端会收到明文，也可能转发内容。你可以撤销未使用的授权，已读取的内容无法收回。')]]]
+  ];
+  const demos=tabs(demo)+'<div class="instrument"><div>'+demo.map(([id,label,steps],n)=>'<ol class="steps" data-page="'+id+'" '+(n?'hidden':'')+'>'+steps.map(([title,desc])=>'<li><strong>'+title+'</strong>'+desc+'</li>').join('')+'</ol>').join('')+'</div><div class="terminal"><div class="row"><span class="trace" id="phase"></span><button id="reset" class="restart">'+t('Reset ↺','重置 ↺')+'</button></div><pre class="output" id="result" aria-live="polite"></pre><button class="button" id="step">'+t('Start','开始')+'</button><button class="quiet" id="revoke" hidden>'+t('Revoke','撤销授权')+'</button></div></div>';
+  const facts=[
+    [t('Device only','只在本机'),t('No account, cloud sync or in-app analytics.','无需账号，没有云同步或应用内统计。')],
+    [t('Five-minute lock','五分钟闲置锁定'),t('Switching apps hides your workspace immediately.','切换应用时立即隐藏工作区。')],
+    [t('Open source','源码开放'),t('Read the Swift code and build it yourself.','查看 Swift 源码，也可以自行编译。')]];
+  const hero='<section class="hero">'+orbit+'<div class="wrap"><div>'+tag('macOS 26+　/　v1.0.0')+'<h1>'+t('Private notes.<br><em>Local keys.</em>','私密笔记，<br><em>密钥留在本机。</em>')+'</h1><p class="intro">'+t('An encrypted workspace for notes, code and files on Mac. Search across your project. Share only the lines you choose.','在 Mac 上加密保存笔记、代码和文件。搜索整个项目，只分享你选中的几行。')+'</p><div class="actions">'+a('#demo',t('Try a sample ↓','体验交互演示 ↓'),'button main')+a(github,t('Source on GitHub ↗','查看 GitHub 源码 ↗'),'button')+'</div><p class="require">'+t('Apple silicon · English & Simplified Chinese','Apple 芯片 · 支持简体中文与英语')+'</p></div><figure class="stage"><div class="frame"><div class="bar"><i></i><i></i><i></i><span>Latchphrase</span></div><img src="'+file('editor')+'" width="2048" height="1208" alt="'+t('Swift source open in the encrypted Night Atlas project','观星手记项目中的 Swift 文件与目录树')+'"></div><figcaption class="serial">'+t('01 / LOCAL WORKSPACE　·　SAMPLE PROJECT','01 / 本机工作区　·　示例项目')+'</figcaption></figure></div></section>';
+  const home=hero+'<section class="band"><div class="wrap">'+facts.map(([k,v])=>'<p><strong>'+k+'</strong>'+v+'</p>').join('')+'</div></section><section class="wrap block" data-tabs>'+tag('01　/　WORKSPACE')+'<h2>'+t('From draft to handoff.','从草稿到分享')+'</h2>'+tour+'</section><section class="lab block" id="demo" data-tabs><div class="wrap">'+tag('02　/　LAB')+'<h2>'+t('Follow the data.','看看数据去了哪里')+'</h2><p class="lead">'+t('Try AES-GCM on a sample sentence in this browser. This illustrates one encryption step, not the vault format. The Agent is simulated. No access to your files, clipboard or real clients.','浏览器会对示例文字执行 AES-GCM 加解密，仅演示其中一步，不生成实际项目文件。Agent 为模拟客户端。演示不读取你的文件、剪贴板，也不连接真实客户端。')+'</p>'+demos+'</div></section><section class="wrap end"><div><h2>'+t('Get Latchphrase','获取 Latchphrase')+'</h2><p>'+t('Build the open-source app now. The Mac App Store listing becomes accessible after Apple approves the release.','可以从开源仓库自行编译。Mac App Store 页面将在 Apple 审核通过并发布后开放。')+'</p></div>'+a(store,'Mac App Store ↗','button')+'</section>';
+  page(0,t('Latchphrase — Encrypted notes, files and clipboard for Mac','Latchphrase — Mac 加密笔记、文件保险箱与剪贴板加密'),t('Explore local encrypted projects, code editing and one-read MCP sharing with an open-source Mac app.','开源的 Mac 本机加密工作区。编辑笔记和代码，导出加密备份，按需让 MCP 客户端读取一次快照。'),home);
+  const paragraph=(s)=>'<p>'+s+'</p>';
+  const section=(id,h,body)=>'<section id="'+id+'"><h2>'+h+'</h2>'+body+'</section>';
+  const list=(items)=>'<ol>'+items.map(s=>'<li>'+s+'</li>').join('')+'</ol>';
+  const doc=(id,eyebrow,title,desc,sections)=>page(id,title+' · Latchphrase',desc,'<article class="wrap doc">'+tag(eyebrow)+'<h1>'+title+'</h1><p class="lede">'+desc+'</p><nav>'+sections.map(([id,h])=>a('#'+id,h)).join('')+'</nav>'+sections.map(s=>section(...s)).join('')+'</article>');
+  const keyRows=[
+    ['⌘N','Create a project or file','新建项目或文件'],['⌘P / ⌘O','Quick Open inside a project','项目内快速打开'],['⌃G','Go to line and column','跳转行列'],['⇧⌘.','Browse the enclosing folder','浏览同级文件'],['⇧⌘E','Focus files','聚焦文件树'],['⌘B','Toggle sidebar','切换侧边栏'],['⇧⌘F','Search across files','跨文件搜索'],['⌘F / ⌥⌘F','Find / replace','查找与替换'],['⌘G / ⇧⌘G','Next / previous match','下一处或上一处匹配'],['F2','Rename focused item','重命名当前项'],['⌘L','Select line','选择整行'],['⌥↑ / ⌥↓','Move lines','上下移动行'],['⇧⌥↑ / ⇧⌥↓','Duplicate lines','上下复制行'],['⌥Z','Toggle wrapping','切换自动换行'],['⌘S','Save and encrypt','加密保存'],['⇧⌘C','Encrypt the selection','加密选区'],['⇧⌘P','Add lines to selection list','行段加入多选清单'],['⌃⌥⌘A','Agent access','Agent 访问'],['⇧⌘I','Import into a project','导入到当前项目'],['⌥⌘E','Export encrypted package','导出加密包'],['⇧⌘L','Lock the project','锁定当前项目']
+  ];
+  const keysTable='<table><tbody>'+keyRows.map(([key,en,cn])=>'<tr><td>'+t(en,cn)+'</td><td><kbd>'+key+'</kbd></td></tr>').join('')+'</tbody></table>';
+  doc(1,'GUIDE　/　01',t('Your first project','第一个加密项目'),t('Try these steps with a few lines of sample text before importing private files.','建议先用几行示例文字练习，再导入私人文件。'),[
+    ['start',t('Create and edit','新建与编辑'),list([
+      t('Choose New Project (⌘N) or import a folder from the library (⌘O). Import keeps the originals. Check the file list and exclusions before proceeding.','在资料库按 ⌘N 创建项目，或按 ⌘O 导入文件夹。检查文件清单和排除规则。导入不会移除原文件。'),
+      t('Use a unique password of at least 12 characters and keep it somewhere safe. Turn off name visibility if the name is private. A password hint is readable without the password.','设置至少 12 个字符的独立密码并妥善保管。项目名敏感时请关闭锁定时显示名称。密码提示无需解锁即可读取。'),
+      t('Create a text file. Type a few lines and press ⌘S. Wait for Saved & encrypted before locking with ⇧⌘L. Reopen it and verify the text.','新建文本，写几行后按 ⌘S。等状态栏显示「已加密保存」再按 ⇧⌘L 锁定。重新打开并检查内容。'),
+      t('Use ⌘P and enter December.md:8 to jump to line 8. Search inside a folder from its context menu. Files over 2 MB may open in read-only pages.','在项目内按 ⌘P，输入 December.md:8 跳到第 8 行。右键文件夹可在目录内搜索。大于 2 MB 的文本可能以只读分页方式打开。')
+    ])+fig('journal',t('Markdown editor','Markdown 编辑器'))],
+    ['backup',t('Backup and restore','备份与恢复'),list([
+      t('Press ⌥⌘E. Select the project or one file. Use a separate password. Exported packages omit the public name and password hint.','按 ⌥⌘E，选择整个项目或单个文件。使用独立的导出密码。加密包不带公开名称和密码提示。'),
+      t('Save the .latchpkg on a trusted volume. Keep the password elsewhere. To verify, import the package in the library and set a new local password.','把 .latchpkg 存到可信介质，密码分开保管。回到资料库导入该包，设置新的本机密码以验证备份。'),
+      t('Device unlock is specific to one Mac. It cannot restore a package. Version 1.0.0 reads format 3 only.','本机解锁只对当前 Mac 生效，不能恢复加密包。1.0.0 只支持格式 3。')
+    ])+fig('export',t('Encrypted export','导出加密项目'))],
+    ['copy',t('Send a message','加密复制'),list([
+      t('Select text and use ⇧⌘C, or choose Encrypt & Copy from Clipboard. Review the exact content. For a Latchphrase recipient choose the compact format.','选中文字后按 ⇧⌘C，或在剪贴板菜单选择加密并复制。核对实际内容。接收方也用 Latchphrase 时，选用紧凑格式。'),
+      t('Copy the encrypted message and paste it into the destination first. Return to Message & Key, copy the key and send it through a different trusted channel. The key replaces the previous clipboard item.','先复制加密消息并粘贴到目标对话。回到「消息与密钥」，再复制密钥，通过另一条可信渠道发送。复制密钥会替换剪贴板里的消息。'),
+      t('The recipient copies the compact message and opens Clipboard → Decrypt message in an unlocked project. Supply the key. Never run scripts from untrusted messages. Including the key with the message only disguises the text.','接收方复制紧凑格式密文，在已解锁项目中打开「剪贴板 → 解密消息」，提供密钥。不要运行来历不明的脚本。同一消息附带密钥只能掩饰内容。')
+    ])+fig('copy',t('Separate-key clipboard mode','密钥分开传递'))],
+    ['agent',t('One read with MCP','Agent 单次读取'),list([
+      t('Select text, open its context menu and choose Share selection with Agent. For a group of ranges open Agent in the selection list. The status bar and ⌃⌥⌘A are also available.','选中内容后右键与 Agent 分享选区。多个行段可用多选清单里的 Agent。也可以从状态栏或 ⌃⌥⌘A 打开。'),
+      t('Choose Codex TOML or MCP JSON. Merge the generated block into a trusted client’s configuration, keeping existing settings. The channel number is local and opens no web port. Reload the client if needed.','选 Codex TOML 或 MCP JSON，将生成的片段合并到可信客户端的配置，保留原设置。通道号仅用于本机，不开放网络端口。按需重新加载客户端。'),
+      t('Start pairing. Copy the pairing prompt into the intended chat. Verify all eight digits from latchphrase_pair in the app. Never share your vault password.','开始配对，复制配对提示词发到目标对话。在应用中输入 latchphrase_pair 返回的八位数字。切勿分享项目密码。'),
+      t('Choose the scope and review all pages. Confirm one read for 30, 60 or 180 seconds. Copy the reading prompt into the same chat for latchphrase_read. The client receives that snapshot including any reviewed unsaved edits.','选好范围并查看所有页面，授权一次读取，可设为 30、60 或 180 秒。将读取提示词发到同一对话以调用 latchphrase_read。客户端接收已核对的快照，其中可能有尚未保存的修改。'),
+      t('Click a File or Excerpt badge or the stop control to revoke unused access. Locking also revokes it. A restarted client needs a fresh pairing.','点击文件树的全文或片段标记查看授权，也可点停止按钮撤销。锁定同样会撤销。客户端重启后需重新配对。')
+    ])+fig('setup',t('Configure local MCP','配置本机 MCP'))+fig('pair',t('Pairing prompt','配对提示词'))+fig('agent',t('Review an Agent snapshot','核对分享快照'))],
+    ['keys',t('Keyboard shortcuts','快捷键'),keysTable]
+  ]);
+  const contact=a('mailto:'+mail,mail);
+  doc(2,'HELP　/　02',t('Support','技术支持'),t('Help with Latchphrase on macOS 26 or later.','适用于 macOS 26 及以上版本的 Latchphrase。'),[
+    ['contact',t('Contact the developer','联系开发者'),paragraph(t('Email PiperLiu at ','写信给开发者 PiperLiu，邮箱为 ')+contact+t('. Include your macOS and Latchphrase versions, the steps and what happened. For a non-sensitive bug you can also open a ', '。请附系统版本、应用版本、复现步骤和现象。没有隐私信息的问题也可以在 ')+a(github+'/issues','GitHub Issue')+t('.',' 中提交。'))+paragraph(t('For security issues, email privately first. Do not send passwords, keys, pairing codes, clipboard contents, private file names, projects or raw logs. Use invented text.','安全问题请先私下邮件联系。不要发送密码、密钥、配对码、剪贴板内容、私有文件名、项目或原始日志。请用虚构内容复现。'))],
+    ['password',t('Forgot a password?','忘记密码怎么办？'),paragraph(t('There is no reset service. If you already enabled device unlock, try it on the same Mac. If it works, export an encrypted backup immediately with a new, separate password and verify it. An export password cannot be recovered.','没有服务器重置途径。已启用本机解锁的项目可以在原 Mac 上尝试验证身份。成功后立即用独立的新密码导出并验证备份。导出密码无法找回。'))],
+    ['save',t('Save or import failed?','无法保存或导入？'),paragraph(t('Keep the app open. Free disk space, restore access to the destination and choose Retry. Import a smaller selection and review skipped items. Import does not protect files left in their original location.','保持应用打开，检查剩余空间和目标目录权限后点重试。尝试减少导入内容并检查跳过的条目。原位置的文件不受导入副本的加密保护。'))],
+    ['mcp',t('Client cannot read?','客户端无法读取？'),paragraph(t('Check the app path and channel, keep the same client process running and verify the time remaining. If a connection failed after approval, the read may already be consumed. Revoke and pair again.','请核对应用路径与通道号，保持同一客户端进程运行，并检查有效期。授权后连接中断也可能消耗读取机会。撤销后重新配对。'))+paragraph(a(base+'guide/#agent',t('Pairing instructions','配对教程')))],
+    ['distribution',t('Source and availability','源码与发行'),paragraph(t('The source is distributed under the MIT license. Official Mac App Store builds launch free and may become paid downloads. The maintainer intends to keep the source open and retain store proceeds. ','源码以 MIT 许可发布。官方商店版首发免费，未来可能改为付费下载。维护者计划持续开放源码，商店收入归维护者。')+a(github+'/blob/main/CONTRIBUTING.md',t('Contribution terms','贡献约定')))]
+  ]);
+  doc(3,'PRIVACY　/　03',t('Privacy policy','隐私政策'),t('Effective December 14, 2026 · Latchphrase 1.0.0 for Mac and this website.','生效日期 2026 年 12 月 14 日 · 适用于 Mac 版 Latchphrase 1.0.0 及本网站。'),[
+    ['app',t('What stays on your Mac','本机数据'),paragraph(t('PiperLiu does not collect personal data through the Mac App Store app. The app needs no account. It has no analytics, ad SDK, tracking, cloud sync or developer-operated recovery service. Both the store app and its upload helper lack network access.','PiperLiu 不通过 Mac App Store 应用收集个人数据。应用无需账号，没有统计、广告 SDK、跟踪、云同步或开发者托管的恢复服务。商店版主程序和上传辅助进程均无网络访问权限。'))+paragraph(t('The app reads files and folders you select to create encrypted local copies. Workspace contents are decrypted in memory. Project names you choose to display and optional password hints remain readable in the local catalog. Originals, exports and device backups remain under your control. Settings such as language and MCP channel stay local.','应用读取你选定的文件和目录以创建本机加密副本，工作区在内存中解密。你选择公开的项目名与可选密码提示在本机目录中可见。原件、导出包和设备备份由你管理。语言与 MCP 通道等偏好保存在本机。'))],
+    ['auth',t('Device unlock','本机解锁'),paragraph(t('When enabled, a device-only Keychain item protects a project key. macOS handles Touch ID or Mac password verification. The app does not receive your fingerprint or Mac login password. Disable device unlock for the project to remove this convenience credential.','启用后，本机专用的钥匙串项目保护项目密钥。触控 ID 或 Mac 登录密码由 macOS 验证。应用不会获得你的指纹或 Mac 登录密码。关闭该项目的本机解锁可移除此凭据。'))],
+    ['sharing',t('Copies, exports and MCP','复制、导出与 MCP'),paragraph(t('Clipboard actions can read or write selected content at your request. Other apps can read clipboard items. The app marks copies for the current Mac and attempts to clear its unchanged copy after 60 seconds or on lock. History tools may keep copies. Use separate channels for the message and key. You choose where encrypted exports go.','应用按你的操作读取或写入剪贴板。其他应用也可能读到其中的内容。应用为复制项设置仅限当前 Mac 的标记，并在 60 秒后或锁定时尝试清除仍未被替换的副本。历史工具可能另有留存。密文和密钥应分渠道发送。导出文件的位置由你决定。'))+paragraph(t('Optional MCP access starts off. A paired local process can obtain the one snapshot you approve, in plaintext, once. It can log or transmit that text under its own policy. Review its data practices before approving. Revocation only stops an unused read. We do not receive or control those copies.','可选 MCP 默认关闭。配对的本机进程可以读取一次你批准的明文快照。客户端可能依自身政策保存或转发文字，授权前请核对其数据处理方式。撤销仅能阻止尚未使用的读取。开发者不会收到或控制这些副本。'))],
+    ['retention',t('Retention and deletion','留存与删除'),paragraph(t('Local projects stay in the app’s Application Support container until you remove their .latchvault files. Before removing local data, verify the backups you intend to keep, disable device unlock and quit the app. Manage originals, exports, clipboard histories and backups separately. File deletion cannot guarantee erasure from storage snapshots. We have no server copy to restore or delete.','本机项目保存在应用容器的 Application Support 目录中，直至你移除对应的 .latchvault 文件。清理前请验证要保留的备份，关闭本机解锁并退出应用。原件、导出包、剪贴板历史和备份需另行管理。删除文件不保证清除存储快照。我们没有可供恢复或删除的服务器副本。'))],
+    ['site',t('Website and support','网站与支持'),paragraph(t('Opening a website uses your browser. Cloudflare delivers this site and may process IP addresses and request metadata to serve and secure it. We add no advertising or analytics trackers. The demos use sample text in the browser and do not access your clipboard or projects. Apple, GitHub and email providers apply their own policies when you use their services.','访问网站会使用浏览器。Cloudflare 提供网站托管，可能为交付和保护网站处理 IP 地址和请求元数据。我们不添加广告或分析跟踪器。演示仅在浏览器中处理示例文字，不读取剪贴板或项目。使用 Apple、GitHub 或邮件服务时，适用各自的隐私政策。'))+paragraph(t('If you email support, the developer receives your address and the information you choose to send. It is used to answer your request and retained only as needed for follow-up or legal obligations. For access, correction or deletion requests, contact ','发送支持邮件时，开发者会收到你的邮箱及你主动提供的信息，仅用于回复和必要的后续处理，或依法留存。如需查询、更正或删除，请联系 ')+contact+t('. Do not send secrets.','。请勿发送秘密。'))+paragraph(a('https://www.cloudflare.com/privacypolicy/',t('Cloudflare privacy policy','Cloudflare 隐私政策')))]
+  ]);
+}
+save('index.html','<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="/assets/main.css"><title>Latchphrase · English / 简体中文</title><script defer src="/assets/locale.js"></script></head><body><main class="wrap doc"><h1>Latchphrase</h1><a href="/en/">English</a> · <a href="/zh/">简体中文</a></main></body></html>');
+save('assets/locale.js',"location.replace((navigator.language || '').startsWith('zh') ? '/zh/' : '/en/');\n");
+save('404.html','<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="/assets/main.css"><title>404 · Latchphrase</title><main class="wrap doc"><h1>404</h1><a href="/en/">Latchphrase</a> · <a href="/zh/">返回首页</a></main></html>');
+save('robots.txt','User-agent: *\nAllow: /\nSitemap: '+origin+'/sitemap.xml\n');
+save('sitemap.xml','<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'+['en','zh'].flatMap(l=>pages.map(p=>'<url><loc>'+origin+'/'+l+'/'+p+'</loc></url>')).join('')+'</urlset>');
+save('_headers',"/*\n  Content-Security-Policy: default-src 'none'; img-src 'self'; style-src 'self'; script-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'\n  Referrer-Policy: no-referrer\n  X-Content-Type-Options: nosniff\n  Permissions-Policy: microphone=(), camera=(), geolocation=(), clipboard-read=(), clipboard-write=()\n  X-Frame-Options: DENY\n");

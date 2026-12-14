@@ -1,16 +1,16 @@
 # Application icon
 
-Status: implemented. The app identity is a sage green closed safe with a satin silver combination dial, dark lock center and ivory top index. Large representations preserve the approved dimensional material; small representations prioritize recognition.
+Status: implemented. The blue field, folded white page and orange clasp distinguish a private document. The keyhole is enlarged for smaller sizes.
 
 ## Optical sizes
 
 | Logical size | Scale / pixels | Master | Detail |
 | --- | --- | --- | --- |
-| 16 pt | 1x / 16, 2x / 32 | small | Enlarged light keyhole, no marks or hardware |
-| 32 pt | 1x / 32, 2x / 64 | medium | Four marks, simplified hinges/handle |
-| 128 pt | 1x / 128, 2x / 256 | large | Complete safe and twelve marks |
-| 256 pt | 1x / 256, 2x / 512 | large | Complete safe and twelve marks |
-| 512 pt | 1x / 512, 2x / 1024 | large | Complete safe and twelve marks |
+| 16 pt | 1x / 16, 2x / 32 | small | Wide tab, enlarged centered keyhole and blank sheet |
+| 32 pt | 1x / 32, 2x / 64 | medium | Enlarged keyhole and two short strokes |
+| 128 pt | 1x / 128, 2x / 256 | large | Full folded sheet and dimensional clasp |
+| 256 pt | 1x / 256, 2x / 512 | large | Full artwork |
+| 512 pt | 1x / 512, 2x / 1024 | large | Full artwork |
 
 Selection is by logical size, not pixel count: 16 pt at 2x and 32 pt at 1x intentionally use different 32-pixel images. Other requested sizes are interpolated by macOS. Artwork uses the same palette in light/dark appearances, with alpha outside its rounded tile; no alternate tinted/dark artwork is supplied.
 

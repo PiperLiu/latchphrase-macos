@@ -1,0 +1,29 @@
+{
+  "version": "1.0.0",
+  "appId": "6847141948",
+  "primaryCategory": "PRODUCTIVITY",
+  "secondaryCategory": "UTILITIES",
+  "localizations": {
+    "en-US": {
+      "name": "Latchphrase: Encrypted Notes",
+      "subtitle": "Private files & clipboard",
+      "promotionalText": "Open a private workspace on your Mac. Search your notes, edit code, and give an MCP client one reviewed excerpt without handing it the whole folder.",
+      "description": "Latchphrase is an open-source workspace for private notes, code and files on Mac. Create a local project, set a password and bring in the files you want to protect. No account or cloud sync is required.\n\nWRITE AND SEARCH\nEdit text in tabs, preview Markdown, jump to a line with Command-P and search across a project. Your changes are encrypted when saved. The workspace hides when you switch apps and locks after five minutes of inactivity. On a supported Mac, you can enable Touch ID or Mac password unlock for each project.\n\nKEEP YOUR OWN COPY\nExport a separately password-protected archive for backup or transfer. Importing makes an encrypted copy and leaves your original files where they are. A visible project name and an optional hint can be read while locked. Keep secrets out of both.\n\nCOPY ON YOUR TERMS\nCopy an exact selection or collect ranges from several files. Review the result before copying. Encrypt a message with AES-256-GCM and deliver its key separately through another trusted channel. Anyone with both can decrypt it. Ordinary copies put readable text on the local clipboard.\n\nSHARE A SINGLE SNAPSHOT\nOptional local MCP pairing lets a compatible client read one approved snapshot before it expires. Preview every page, optionally replace code identifiers and revoke unused access. The client cannot browse your project. It receives plaintext and may save or forward it. An external client is required for this feature.\n\nKeep your project password and backup password safe. Latchphrase has no password recovery service.\n\nSource code and security model\nhttps://github.com/PiperLiu/latchphrase-macos",
+      "keywords": "vault,editor,markdown,offline,password,folders,documents,lock,secure,backup,text,code,privacy,mcp",
+      "supportURL": "https://latchphrase.birdybank.top/en/support/",
+      "marketingURL": "https://latchphrase.birdybank.top/en/",
+      "privacyURL": "https://latchphrase.birdybank.top/en/privacy/"
+    },
+    "zh-Hans": {
+      "name": "Latchphrase：加密笔记与文件保险箱",
+      "subtitle": "离线编辑、剪贴板加密与代码片段分享",
+      "promotionalText": "把笔记和代码放进本机加密项目。需要协作时，逐页核对要给 Agent 的片段，授权一次读取，原项目仍由你掌管。",
+      "description": "Latchphrase 是一款开源的 Mac 私密工作区。写日记、整理资料、查看代码，把需要保护的内容保存到本机加密项目。无需注册账号，离线也能使用。\n\n在项目里直接编辑\n用文件树和标签页整理资料，预览 Markdown，按 Command-P 跳转到文件或指定行，也可以搜索整个项目。保存时自动加密。离开应用时隐藏工作区，闲置五分钟后锁定。兼容的 Mac 可按项目启用触控 ID 或 Mac 登录密码解锁。\n\n把备份掌握在自己手里\n导出时单独设置备份密码，换一台 Mac 也可以导入。导入只创建加密副本，原文件仍留在原处。选择显示的项目名和密码提示在锁定时可见，请勿写入秘密。\n\n只复制需要的部分\n选一段文字，或从多个文件收集行段，核对预览再复制。可用 AES-256-GCM 将文字加密后复制，密钥请走另一条可信渠道。拿到密文和密钥的人都能解密。普通复制会把明文放入本机剪贴板。\n\n只让 Agent 读取一次\n可选的本机 MCP 功能支持兼容客户端。配对后，选择范围，按需替换代码标识符，逐页核对快照并授权一次读取。未使用的授权可随时撤销。客户端不能浏览整个项目，但会收到已授权的明文，也可能保存或转发它。此功能需要另行配置客户端。\n\n请妥善保管项目密码和备份密码，Latchphrase 没有找回密码的服务。\n\n源码与安全设计\nhttps://github.com/PiperLiu/latchphrase-macos",
+      "keywords": "隐私,日记,文档,本地,文本,密码,安全,备份,文件夹,搜索,Markdown,离线,锁,MCP",
+      "supportURL": "https://latchphrase.birdybank.top/zh/support/",
+      "marketingURL": "https://latchphrase.birdybank.top/zh/",
+      "privacyURL": "https://latchphrase.birdybank.top/zh/privacy/"
+    }
+  },
+  "reviewNotes": "No account, subscription, server or sample password is needed. All core features work offline.\n\n1. Create an empty project with a password of your choice. Add a text file, enter a few lines, save, lock and reopen. The password cannot be recovered.\n2. Select synthetic text in the editor, open Encrypt & Copy, then copy the encrypted message. The key is separate. Use Clipboard > Decrypt message with both parts. Export a project with a separate password to try import.\n3. Device unlock is optional and uses macOS user presence. The App Store build has no network entitlement in the app or its XPC helper. Uploads are disabled.\n4. Optional Agent access runs the same bundled executable in local MCP stdio mode. There are no downloads, web server or integrated AI model. A compatible external MCP host can pair locally. Open Agent in the status bar, copy its configuration to the host, follow the two prompts, enter the eight digits and approve the preview. Only the chosen snapshot can be read once. A client can store or forward what it reads. The guide includes a local walkthrough.\n\nGuide https://latchphrase.birdybank.top/en/guide/\nPrivacy is linked in Settings. Source https://github.com/PiperLiu/latchphrase-macos"
+}

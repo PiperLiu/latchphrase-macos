@@ -106,7 +106,7 @@ struct AgentMCP {
       return success([
         "protocolVersion": Self.versions.contains(version) ? version : Self.versions[0],
         "capabilities": ["tools": ["listChanged": false]],
-        "serverInfo": ["name": "latchphrase", "version": "0.1.0"],
+        "serverInfo": ["name": "latchphrase", "version": LatchphraseEntry.version],
       ])
     default: break
     }
