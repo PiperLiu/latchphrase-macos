@@ -2,6 +2,8 @@
 
 The deployable site is [site/](site/). Only that directory is public on Cloudflare Pages. All images use invented Night Atlas notes in the app's native macOS views. When replacing a capture, review the entire visible window for real project names, user details, credentials, paths and pairing data.
 
+[English tutorial](https://latchphrase.birdybank.top/en/guide/) · [中文教程](https://latchphrase.birdybank.top/zh/guide/)
+
 ## Website
 
 Run these commands in this directory with Node.js 22 or later.
@@ -26,6 +28,12 @@ Run `node render-cards.mjs` to recreate the two 1200 × 630 link previews. Run `
 ### Deployment
 
 Commit the generated HTML alongside the generator, scripts, styles and new captures. Upload the **contents** of `site/` to the `latchphrase-site` Pages project. A direct-upload ZIP should contain `index.html` and `_headers` at its root. Never upload signing material, app archives or the repository root. Verify both languages at [latchphrase.birdybank.top](https://latchphrase.birdybank.top/) after deployment.
+
+## GitHub releases
+
+[1.0.0/release.md](app-store/1.0.0/release.md) is the published bilingual release text. Keep the English and Simplified Chinese resource table in the root README and the release notes in sync. The guide and the keyboard shortcuts have separate direct links. The public release links to the Mac App Store and distributes source only.
+
+Run `node check-links.mjs` after `node build.mjs`. This local check compares both language columns, anchor destinations, site routes, localized App Store URLs and relative Markdown links. It does not publish or dispatch a workflow.
 
 ## Store listing
 

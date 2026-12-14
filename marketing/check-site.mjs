@@ -1,5 +1,6 @@
 // Test only the checked-in pages. The browser has no live origin or user profile.
 import { strict as assert } from 'node:assert';
+import { shortcutCount } from './shortcuts.mjs';
 import { existsSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
@@ -18,6 +19,8 @@ try {
   page.setDefaultTimeout(5000);
   const errors = [];
   const titles = new Set();
+  const shortcutSets = [];
+  const counterpart = lang => lang === 'zh' ? 'en' : 'zh';
   const descriptions = new Set();
   const sitemap = readFileSync(join(root, 'sitemap.xml'), 'utf8');
   const store = 'https://apps.apple.com/app/id6847141948';
@@ -69,7 +72,24 @@ try {
           assert.equal(await page.innerText(selector + ' p'), q.acceptedAnswer.text);
         }
       }
-      if (path === 'guide/') assert.equal(await page.locator('tbody tr').count(), 21);
+      const alternate = page.locator('header .langs a');
+      const counterpartUrl = host + '/' + counterpart(locale) + '/' + path;
+      assert.equal(await alternate.evaluate(a => a.href), counterpartUrl);
+      assert.equal(await alternate.getAttribute('hreflang'), locale === 'en' ? 'zh-Hans' : 'en');
+      if (path === 'guide/') {
+        const shortcuts = await page.locator('#keys table kbd').allTextContents();
+        assert.equal(shortcuts.length, shortcutCount);
+        assert.equal(await page.locator('#keys table caption').count(), 4);
+        assert(description.includes(String(shortcutCount)));
+        shortcutSets.push(shortcuts);
+      }
+      if (path) {
+        const topics = await page.locator('.doc section[id]').evaluateAll(nodes => nodes.map(n => n.id));
+        for (const id of topics) {
+          const link = page.locator('#' + id + ' .section-language');
+          assert.equal(await link.evaluate(a => a.href), counterpartUrl + '#' + id);
+        }
+      }
       const links = await page.locator('a').evaluateAll(els => els.map(el => el.href));
       if (!path || path === 'security/' || path === 'support/') assert(links.includes(store));
       for (const href of links) {
@@ -86,6 +106,30 @@ try {
         if (process.env.PREVIEW_DIR && [1366, 375].includes(width) && ['', 'security/'].includes(path)) {
           const name = locale + (path ? '-questions-' : '-home-') + width + '.png';
           await page.screenshot({path: join(process.env.PREVIEW_DIR, name), fullPage: true, animations: 'disabled'});
+        }
+      }
+      if (path === 'guide/') {
+        const url = page.url();
+        await page.goto(url + '#keys');
+        await page.waitForFunction(() => document.querySelector('header .langs a').hash === '#keys');
+        await alternate.click();
+        assert.equal(page.url(), counterpartUrl + '#keys');
+        await page.waitForFunction(() => Math.abs(document.querySelector('#keys').getBoundingClientRect().top) < 32);
+        await page.locator('main nav a[href="#agent"]').click();
+        await page.waitForFunction(() => document.querySelector('header .langs a').hash === '#agent');
+        await page.locator('#agent .section-language').click();
+        assert.equal(page.url(), url + '#agent');
+        await page.waitForFunction(() => Math.abs(document.querySelector('#agent').getBoundingClientRect().top) < 32);
+        await page.waitForFunction(() => document.querySelector('header .langs a').hash === '#agent');
+        if (process.env.PREVIEW_DIR) {
+          for (const width of [1366, 375, 320]) {
+            await page.setViewportSize({width, height: 850});
+            for (const id of ['keys','start']) {
+              await page.goto(url + '#' + id);
+              await page.locator('#'+id).scrollIntoViewIfNeeded();
+              await page.screenshot({path: join(process.env.PREVIEW_DIR, locale + '-' + id + '-' + width + '.png')});
+            }
+          }
         }
       }
       if (path) continue;
@@ -112,11 +156,12 @@ try {
       assert.match(await page.innerText('#phase'), /0 \/ 1/);
     }
   }
+  assert.deepEqual(shortcutSets[0], shortcutSets[1]);
   assert.equal(titles.size, 10);
   assert.equal((sitemap.match(/<loc>/g) || []).length, 11);
   assert.equal((sitemap.match(/<xhtml:link/g) || []).length, 33);
   assert.deepEqual(errors, []);
-  console.log('Verified 10 pages at 5 widths, metadata, FAQ, store links and 3 demos.');
+  console.log('Verified 10 pages at 5 widths, language switching, shortcuts, metadata, FAQ, store links and 3 demos.');
 } finally {
   await browser.close();
 }

@@ -84,10 +84,10 @@ footer .links{font-size:14px;flex-wrap:wrap;gap:22px}
 .doc img{margin:26px auto 0;border-radius:11px;max-height:470px}
 .doc nav{display:flex;flex-wrap:wrap;justify-content:flex-start;gap:12px 24px;min-height:0;padding-top:25px}
 kbd,code{font: .93em var(--mono);background:#1f293c;color:#dce5ff;padding:3px 7px;border-radius:5px;overflow-wrap:anywhere}
-table{width:100%;border-collapse:collapse;margin-top:22px}td{border-bottom:1px solid var(--line);padding:11px 4px}td:last-child{text-align:right}kbd{white-space:nowrap}
+table{width:100%;border-collapse:collapse;margin-top:22px}td,th{border-bottom:1px solid var(--line);padding:11px 4px}td:last-child{text-align:right}kbd{white-space:nowrap}
 [hidden]{display:none!important}
 @media(max-width:1050px){.hero .wrap{grid-template-columns:1fr;padding-block:55px 96px;gap:48px}.intro{max-width:650px}.hero h1{font-size:65px}.stage{width:100%;max-width:850px}.tour{gap:4%}.tour h3{font-size:26px}.sky{width:100%}.links{gap:18px}.band .wrap{gap:18px}.instrument{gap:28px}}
-@media(max-width:760px){header nav{flex-wrap:wrap;padding-block:12px;gap:12px 20px}header .links{order:3;width:100%;justify-content:space-between;gap:12px}.links{font-size:14px}.brand{font-size:19px}.brand img{width:35px}.hero .wrap{padding-block:47px 78px;gap:32px}.hero h1,:lang(zh-Hans) .hero h1{font-size:clamp(39px,10.6vw,60px);margin:18px 0}.intro{font-size:16px}.actions{gap:9px;margin-top:23px}.button{padding:11px 14px;font-size:14px}.stage .serial{font-size:9px;bottom:-30px}.bar{height:22px}.bar i{width:7px;height:7px}.band .wrap{grid-template-columns:1fr;gap:22px}.block,.doc{padding-block:56px}.block h2{font-size:37px}.tour,.instrument,.end{grid-template-columns:1fr;gap:23px}.art{min-height:0}.art img{max-height:350px}.tour{padding-top:24px}.tabs{gap:18px;margin-top:22px}.tabs button{font-size:14px}.end{padding-block:44px}.end .button{justify-self:start}body{font-size:16px}.terminal{padding:18px}.terminal .row{gap:10px}.output{font-size:13px}.steps li:last-child{padding-bottom:0}.doc ul,.doc ol{padding-left:20px}footer .links{gap:13px}footer .wrap{gap:15px}td{font-size:14px}.bar span{font-size:10px}}
+@media(max-width:760px){header nav{flex-wrap:wrap;padding-block:12px;gap:12px 20px}header .links{order:3;width:100%;justify-content:space-between;gap:12px}.links{font-size:14px}.brand{font-size:19px}.brand img{width:35px}.hero .wrap{padding-block:47px 78px;gap:32px}.hero h1,:lang(zh-Hans) .hero h1{font-size:clamp(39px,10.6vw,60px);margin:18px 0}.intro{font-size:16px}.actions{gap:9px;margin-top:23px}.button{padding:11px 14px;font-size:14px}.stage .serial{font-size:9px;bottom:-30px}.bar{height:22px}.bar i{width:7px;height:7px}.band .wrap{grid-template-columns:1fr;gap:22px}.block,.doc{padding-block:56px}.block h2{font-size:37px}.tour,.instrument,.end{grid-template-columns:1fr;gap:23px}.art{min-height:0}.art img{max-height:350px}.tour{padding-top:24px}.tabs{gap:18px;margin-top:22px}.tabs button{font-size:14px}.end{padding-block:44px}.end .button{justify-self:start}body{font-size:16px}.terminal{padding:18px}.terminal .row{gap:10px}.output{font-size:13px}.steps li:last-child{padding-bottom:0}.doc ul,.doc ol{padding-left:20px}footer .links{gap:13px}footer .wrap{gap:15px}td,th{font-size:14px}.bar span{font-size:10px}}
 @media(prefers-reduced-motion:reduce){*,*:before,*:after{transition:none!important;animation:none!important}}
 .sources{padding-block:78px 62px}
 .sources h2{font-size:clamp(34px,4.3vw,54px);margin:20px 0 30px}
@@ -109,3 +109,13 @@ table{width:100%;border-collapse:collapse;margin-top:22px}td{border-bottom:1px s
 .doc nav a{color:var(--blue);text-decoration:underline;text-decoration-color:#61709d;text-underline-offset:5px}
 .doc nav a:hover,.crumb:hover{color:white}
 .doc nav{flex-direction:row;align-items:center;gap:12px 21px}
+.section-heading{display:flex;align-items:baseline;justify-content:space-between;gap:20px}
+.section-heading h2{min-width:0}
+.section-language{font-size:14px;line-height:24px;color:var(--blue);flex-shrink:0;text-decoration:none}
+.section-language:hover{text-decoration:underline}
+.doc th{text-align:left;font-weight:450;line-height:1.5;color:#dce1ee;padding-right:18px}
+.doc caption{text-align:left;color:var(--blue);font-weight:600;font-size:17px;padding-bottom:6px;border-bottom:1px solid var(--line)}
+.doc table{margin-top:30px}.doc td{width:1%}
+.doc #keys p{font-size:15px;color:var(--muted)}
+.doc img{max-width:100%;width:auto;object-fit:contain}
+@media(max-width:470px){.section-heading{gap:12px}.section-language{font-size:13px}.doc th{padding-right:9px}.doc td{padding-inline:0}kbd{font-size:12px}}

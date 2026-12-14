@@ -4,13 +4,25 @@ A native macOS workspace for reading and editing encrypted projects. Built from 
 
 **macOS 26+ · Swift 6 · English / Simplified Chinese · local-first**
 
-[Website](https://latchphrase.birdybank.top/en/) · [Tutorials and shortcuts](https://latchphrase.birdybank.top/en/guide/) · [Privacy](https://latchphrase.birdybank.top/en/privacy/) · [Support](https://latchphrase.birdybank.top/en/support/)
-
 ## Get Latchphrase
 
 For everyday use, get Latchphrase from the [Mac App Store](https://apps.apple.com/app/id6847141948) when available in your region. Version 1.0.0 was submitted for review on December 14, 2026. The listing may be unavailable until Apple approves and releases it. The submitted app requires Apple silicon and macOS 26 or later.
 
 GitHub releases provide source code only. We do not distribute unsigned or ad-hoc builds, installers or disk images here. You should never need to bypass Gatekeeper to install an official copy.
+
+## Guides and support
+
+| English | 简体中文 |
+| --- | --- |
+| [English tutorial](https://latchphrase.birdybank.top/en/guide/) | [中文教程](https://latchphrase.birdybank.top/zh/guide/) |
+| [Keyboard shortcuts](https://latchphrase.birdybank.top/en/guide/#keys) | [键盘快捷键](https://latchphrase.birdybank.top/zh/guide/#keys) |
+| [Encrypted backups](https://latchphrase.birdybank.top/en/guide/#backup) | [加密备份与恢复](https://latchphrase.birdybank.top/zh/guide/#backup) |
+| [Encrypted clipboard](https://latchphrase.birdybank.top/en/guide/#copy) | [剪贴板加密](https://latchphrase.birdybank.top/zh/guide/#copy) |
+| [Agent access with MCP](https://latchphrase.birdybank.top/en/guide/#agent) | [Agent 访问与 MCP 配对](https://latchphrase.birdybank.top/zh/guide/#agent) |
+| [Security FAQ](https://latchphrase.birdybank.top/en/security/) | [安全问答](https://latchphrase.birdybank.top/zh/security/) |
+| [Privacy policy](https://latchphrase.birdybank.top/en/privacy/) | [隐私政策](https://latchphrase.birdybank.top/zh/privacy/) |
+| [Support](https://latchphrase.birdybank.top/en/support/) | [技术支持](https://latchphrase.birdybank.top/zh/support/) |
+| [Website and demos](https://latchphrase.birdybank.top/en/) | [官网与交互演示](https://latchphrase.birdybank.top/zh/) |
 
 ## Build from source for development
 
@@ -32,6 +44,8 @@ The default build is ad-hoc signed for this Mac and has network uploads disabled
 3. Select files in the navigator. Edit text, preview basic Markdown, zoom images, and play supported audio from memory. Changes are encrypted in the background after a short pause or with Command-S. Wait for **Saved & encrypted** before relying on the new version. A failed write keeps your draft in memory for retry.
 4. Export the whole project or just the current file as a `.latchpkg` with its own password. The export gets fresh keys. Keep the workspace active until the export finishes. Hiding it cancels an outstanding save authorization. Preserve the original package bytes when transferring it. There is no password reset and the local device key cannot recover an export.
 5. Lock with Shift-Command-L. The app also locks after five idle minutes, sleep, or session deactivation; switching apps immediately hides its work surface.
+
+Project properties are editable after unlocking via the toolbar’s **Project settings** button: rename the project, show/hide its locked name, or change/clear its password hint. Export packages contain an encrypted name and no local hint. Version 1.0.0 supports format 3 only. Earlier development vaults and packages are unsupported. See [project properties](spec/project-properties.md).
 
 ## Reading and editing
 
@@ -70,6 +84,7 @@ Use the text-size menu for read-only mode, font size, line numbers and wrapping.
 | Save now | Command-S |
 | Encrypt exact selection | Shift-Command-C |
 | Add whole lines to the selection list | Shift-Command-P |
+| Review a one-read Agent request | Control-Option-Command-A |
 | Export an encrypted package | Option-Command-E |
 | Lock | Shift-Command-L |
 
@@ -77,7 +92,7 @@ An ordinary import can add files to an existing or new folder inside the open pr
 
 ## Copy and chat
 
-For a formatted prompt that includes file paths, select lines and use **Add lines** (Shift-Command-P), or add a whole file from the navigator context menu. Collect ranges from several files, choose a file tree and depth, preview the result, then copy. Optional identifier renaming and whitespace compaction are heuristic transformations and can alter semantics; they are not redaction.
+For a formatted prompt that includes file paths, select lines and use **Add lines** (Shift-Command-P), or add a whole file from the navigator context menu. Collect ranges from several files, then choose **Next** to read the latest content at those line numbers. Review file paths, the optional tree and every selected line before copying. Optional identifier renaming and whitespace compaction are heuristic transformations and can alter semantics; they are not redaction.
 
 For just the highlighted text, use **Encrypt selection** (Shift-Command-C). To encrypt text already on the clipboard, explicitly choose **Clipboard → Encrypt clipboard text** and check the preview. This cannot recall earlier plaintext copies.
 
@@ -101,7 +116,7 @@ The default is off. A channel number selects a local Unix socket. There is no HT
 
 ## Network
 
-The main app has **no network entitlement**. The status button opens per-project exact-host upload rules and activity. Adding a hostname makes no connection. In a verified Developer ID build, an explicit action can send an independently password-encrypted snapshot to a presigned HTTPS PUT URL, including compatible S3 endpoints, through a separately sandboxed and authenticated XPC helper. Ad-hoc local builds keep that helper OS-blocked from networking and disable the upload action. No background sync, credentials manager, website browser, or telemetry is included.
+The main app has **no network entitlement**. The status button opens per-project exact-host upload rules and activity. Adding a hostname makes no connection. In a verified Developer ID build, an explicit action can send an independently password-encrypted snapshot to a presigned HTTPS PUT URL, including compatible S3 endpoints, through a separately sandboxed and authenticated XPC helper. The Mac App Store edition and ad-hoc local builds keep that helper OS-blocked from networking and disable the upload action. No background sync, credentials manager, website browser, or telemetry is included.
 
 ## Validation and specifications
 
@@ -117,7 +132,7 @@ The packaged offline checks run with `make probe`. See the [privacy review](spec
 
 Start with [spec index](spec/README.md), [feature matrix](spec/features.md), [security model](spec/security.md), and [verification evidence](spec/verification.md). Agents must keep these synchronized with code.
 
-This first release is bounded to 32 MiB per file and 128 MiB of project plaintext; text editing is capped at 2 MB. It has not undergone an independent cryptographic audit. It does not defend a compromised OS, privileged memory access, screen capture, accessibility abuse, or copies already made outside the app. No decrypted volume is mounted.
+Version 1.0.0 is bounded to 32 MiB per file and 128 MiB of project plaintext; text editing is capped at 2 MB. It has not undergone an independent cryptographic audit. It does not defend a compromised OS, privileged memory access, screen capture, accessibility abuse, or copies already made outside the app. No decrypted volume is mounted.
 
 ## License
 
@@ -130,5 +145,3 @@ Vendored Argon2 retains its upstream CC0 / Apache-2.0 terms. See [third-party no
 Open `Latchphrase.xcodeproj`, select the shared **Latchphrase** scheme and **My Mac**, then press Command-R. This builds, packages, verifies and launches `dist/Latchphrase.app`. Open this project rather than `Package.swift` for the application run workflow. Debug builds run without an attached debugger to preserve the signed security boundary. Module tests remain available through `make test` or the Swift package.
 
 The scheme uses macOS Launch Services. Xcode may show “Finished running open” while Latchphrase runs independently. Quit Latchphrase with Command-Q before rerunning to load a fresh build; Xcode Stop does not stop the app.
-
-Project properties are editable after unlocking via the toolbar’s **Project settings** button: rename the project, show/hide its locked name, or change/clear its password hint. Export packages contain an encrypted name and no local hint. Version 1.0.0 supports format 3 only. Earlier development vaults and packages are unsupported. See [project properties](spec/project-properties.md).

@@ -1,5 +1,11 @@
 # Verification history
 
+## Bilingual publication links — 2026-12-14
+
+- `node marketing/check-links.mjs` checked nine English and Simplified Chinese destination pairs in the README and 1.0.0 release notes, relative documentation links, language-specific store URLs and matching page fragments.
+- The offline `marketing/check-site.mjs` browser test checked ten localized pages at five viewport widths, the same 28 keyboard entries in both languages and cross-language navigation to the shortcuts and Agent sections. It also exercised the three sample demos.
+- The published release body was read back from GitHub. All 18 localized links resolved to the intended language and section. These are documentation checks. No app code, version tag or App Store submission changed.
+
 ## Mac App Store 1.0.0 (1) — 2026-12-14
 
 - On Apple Silicon with macOS 27.2.1 and Xcode 27.1, formatting, lint, both language catalogs, all 213 tests (190 XCTest, 17 Swift Testing, 6 Python) and packaging passed. The provisioned Apple Development app passed network denial, disabled broker, encrypted storage round trip and noninteractive Keychain preflight.
