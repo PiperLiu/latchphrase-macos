@@ -6,6 +6,14 @@ import SwiftUI
 import VaultCore
 
 @main
+enum LatchphraseEntry {
+  @MainActor static func main() {
+    let arguments = CommandLine.arguments
+    if arguments.contains("--mcp-stdio") { exit(AgentMCP.run(arguments: arguments)) }
+    LatchphraseApp.main()
+  }
+}
+
 struct LatchphraseApp: App {
   @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
   @StateObject private var model = WorkspaceModel.shared
@@ -132,12 +140,12 @@ struct LatchphraseApp: App {
             .keyboardShortcut("c", modifiers: [.command, .shift]).disabled(model.selectedRanges.isEmpty)
         }.disabled(
           !model.workspaceVisible || model.file.map { !model.isTextFile($0) } != false || model.busy
-            || model.promptReview != nil || model.copyDraft != nil)
+            || model.agentReview != nil || model.promptReview != nil || model.copyDraft != nil)
         Button(L("Add selection to prompt")) { model.addSelection() }.keyboardShortcut(
           "p", modifiers: [.command, .shift]
         ).disabled(
           !model.workspaceVisible || !model.textIsEditable || model.selectedRanges.isEmpty
-            || model.promptReview != nil)
+            || model.agentReview != nil || model.promptReview != nil)
       }
       CommandMenu(L("Navigate")) {
         Group {
@@ -163,10 +171,15 @@ struct LatchphraseApp: App {
             "[", modifiers: [.command, .shift])
           Button(L("Next tab")) { model.cycleTab(1) }.keyboardShortcut("]", modifiers: [.command, .shift])
         }.disabled(
-          !model.workspaceVisible || model.busy || model.jump != nil || model.promptReview != nil
+          !model.workspaceVisible || model.busy || model.jump != nil || model.agentReview != nil
+            || model.promptReview != nil
             || model.copyDraft != nil || model.decrypting)
       }
       CommandGroup(after: .toolbar) {
+        Button(L("Agent access")) { model.openAgent() }
+          .keyboardShortcut("a", modifiers: [.control, .option, .command])
+          .disabled(
+            !model.workspaceVisible || model.busy || model.agentReview != nil || model.promptReview != nil)
         Toggle(L("Wrap lines"), isOn: $wordWrap).keyboardShortcut("z", modifiers: .option)
           .disabled(!model.workspaceVisible)
         Button(L("Larger text")) { editorFontSize += 1 }.keyboardShortcut("+")
@@ -205,7 +218,8 @@ struct LatchphraseApp: App {
       guard model.acceptInput() else { return nil }
       if event.type == .keyDown, let window = event.window, window === model.workspaceWindow,
         window.attachedSheet == nil, model.workspaceVisible, !model.busy,
-        model.selectedID != nil, model.jump == nil, model.promptReview == nil, model.copyDraft == nil,
+        model.selectedID != nil, model.jump == nil, model.agentReview == nil, model.promptReview == nil,
+        model.copyDraft == nil,
         !model.decrypting, (window.firstResponder as? NSTextView)?.hasMarkedText() != true
       {
         let modifiers = event.modifierFlags.intersection([.control, .option, .command, .shift])

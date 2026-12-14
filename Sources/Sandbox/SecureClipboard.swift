@@ -1,7 +1,7 @@
 import AppKit
 import Combine
 
-/// The only intentional plaintext egress. A single write publishes data and privacy markers together.
+/// Explicit clipboard output. A single write publishes data and privacy markers together.
 @MainActor final class ClipboardController: ObservableObject {
   @Published private(set) var expires: Date?
   static let privacyTypes: [NSPasteboard.PasteboardType] = [

@@ -2,6 +2,10 @@
 
 Status: implemented with security-audit hardening. Sources: `Sources/NetworkPolicy`, `Sources/NetworkBridge`, `Sources/NetworkBroker`; packaging: `Config/NetworkBroker*.plist`, `Config/*.entitlements`, and `Scripts/{configure-peer,check-bundle,build-app}`.
 
+## Local MCP
+
+[Agent access](agent-access.md) uses stdio and a short-lived `AF_UNIX` socket in the sandbox temporary directory. No IP socket, DNS lookup, network entitlement, allowlist change or broker method is part of this route. The network indicator describes Latchphrase itself. The paired MCP host operates under its own permissions and can forward the approved plaintext.
+
 ## Default and development builds
 
 The signed UI process has App Sandbox and user-selected read/write file access, with **no network client or server entitlement**. There is no telemetry, updater, remote Markdown resource renderer, web view, external language server, or background synchronization. New projects have empty allowlists. The network panel describes project permissions and requested uploads, not system-wide traffic.

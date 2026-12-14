@@ -141,6 +141,12 @@ import XCTest
       try XCTUnwrap(menu.item(withTag: tag.rawValue))
     }
     XCTAssertFalse(menu.items.contains { $0.title.contains("sample") })
+    view.performMenuCommand(try item(.agent))
+    let review = try XCTUnwrap(model.agentReview)
+    XCTAssertEqual(review.initial, .selection)
+    XCTAssertEqual(try review.build(.init(source: .selection, rename: false)).preview.text, "sample")
+    XCTAssertFalse(model.agent.active)
+    model.agentReview = nil
     view.performMenuCommand(try item(.search))
     XCTAssertEqual(model.projectSearch.query, "sample")
     view.performMenuCommand(try item(.prompt))
@@ -151,6 +157,7 @@ import XCTest
     view.prepareMenu(at: 0)
     XCTAssertEqual(view.selectedRange(), NSRange(location: 0, length: 0))
     let caret = try XCTUnwrap(view.editMenu())
+    XCTAssertNil(caret.item(withTag: PrivateTextView.MenuCommand.agent.rawValue))
     XCTAssertNil(caret.item(withTag: PrivateTextView.MenuCommand.encrypt.rawValue))
     XCTAssertEqual(caret.item(withTag: PrivateTextView.MenuCommand.copy.rawValue)?.isEnabled, false)
     view.isEditable = false
@@ -161,6 +168,8 @@ import XCTest
     XCTAssertNotNil(readMenu.item(withTag: PrivateTextView.MenuCommand.encrypt.rawValue))
     model.shielded = true
     view.performMenuCommand(try item(.encrypt)); view.performMenuCommand(try item(.search))
+    view.performMenuCommand(try item(.agent))
+    XCTAssertNil(model.agentReview)
     XCTAssertNil(model.copyDraft); XCTAssertTrue(model.projectSearch.query.isEmpty)
     XCTAssertNil(view.editMenu())
     XCTAssertTrue(model.lock())

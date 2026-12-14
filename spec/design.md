@@ -14,6 +14,10 @@ The primary interaction is collecting file/line references in a quiet right-hand
 
 English source and documentation; English and Simplified Chinese interface. System appearance, keyboard shortcuts, resizable panes and accessibility labels follow native conventions. Error states retain unsaved content. A save failure prevents manual lock and quit; privacy shielding still hides the workspace on loss of focus.
 
+## Local sharing
+
+For users deciding which text may leave an unlocked project, the leading object is the exact output. The compact status control, editor selection menu and multi-select inspector open the same sheet. The first view pairs channel instructions with copyable client configuration. On request, a left column holds the code and scope controls while a larger native text surface shows what the Agent receives. SF Mono, aligned native pickers and a changing title and timer distinguish setup, review and a live grant. A reviewed selection can become one sealed reply. There is no automatic fallback to a whole file. The status bar keeps revocation available when the sheet closes.
+
 ## Interface refinement
 
 The workbench uses a compact unified title bar. Its single-line project title has no shared glass background, so static identity does not resemble a button; the native window title remains the non-sensitive application name. Long names truncate in the middle and remain available in a tooltip while the workspace is visible. File actions, locking and inspector visibility occupy separate native toolbar groups. The inspector toggle shows its selected state. Command-N creates a file within a project or opens project creation from the library.

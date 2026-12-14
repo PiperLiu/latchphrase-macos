@@ -4,13 +4,14 @@ These documents describe the current implementation. Changes to behavior, format
 
 | Read | Purpose | Implementation |
 | --- | --- | --- |
-| [features](features.md) | Eleven requested outcomes and their delivery status | All targets |
+| [features](features.md) | Twelve requested outcomes and their delivery status | All targets |
 | [security](security.md) | Assets, adversaries, guarantees and limitations | VaultCore, entitlements, UI lifecycle |
 | [device unlock](device-unlock.md) | Keychain state, enrollment lifecycle and provisioning | VaultCore, native UI, packaging |
 | [storage](storage.md) | Versioned encrypted format and passwords | VaultCore |
 | [project properties](project-properties.md) | Locked names, password hints and atomic settings | VaultCore, Sources/Sandbox |
 | [file management](file-management.md) | Encrypted folders, duplicate, rename/move, tree menus, breadcrumbs, file navigation and search | VaultCore, Sources/Sandbox |
 | [content](content.md) | Located import errors, optional repository filters, prompts, chat envelope | ContentTools, OperationSupport |
+| [Agent access](agent-access.md) | One-shot local MCP pairing, review, encryption and revocation | Sources/Sandbox, ContentTools |
 | [network](network.md) | Offline main app and explicit upload broker | NetworkPolicy, NetworkBridge, NetworkBroker |
 | [icon](icon.md) | Size-aware artwork and native asset compilation | Config/IconSources, Scripts |
 | [design](design.md) | Native workbench intent and interaction rules | Sources/Sandbox |

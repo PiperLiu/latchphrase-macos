@@ -69,7 +69,7 @@ struct WorkspaceView: View {
           }.padding(12).background(Color.orange.opacity(0.12))
         }
         workbench.id(model.securityGeneration).disabled(
-          model.busy || model.promptReview != nil || model.copyDraft != nil)
+          model.busy || model.promptReview != nil || model.copyDraft != nil || model.agentReview != nil)
       } else {
         library
       }
@@ -122,6 +122,9 @@ struct WorkspaceView: View {
     }
     .sheet(isPresented: $model.decrypting) {
       DecryptSheet(model: model)
+    }
+    .sheet(item: $model.agentReview, onDismiss: { model.editor.focus() }) { review in
+      AgentSheet(model: model, review: review)
     }
     .sheet(item: $model.promptReview) { snapshot in
       PromptReviewSheet(model: model, snapshot: snapshot)
@@ -442,6 +445,7 @@ struct WorkspaceView: View {
           }.buttonStyle(.borderless)
         }
         if model.workspaceVisible {
+          AgentStatus(model: model, access: model.agent)
           Menu {
             Button(L("Encrypt selection…")) { model.editor.view?.encryptSelection() }
               .disabled(model.selectedRanges.isEmpty)
@@ -476,7 +480,8 @@ struct WorkspaceView: View {
     }
   }
   func presentFileAction(_ kind: FileActionRequest.Kind, path: String) {
-    guard model.workspaceVisible, let id = model.session?.id, !model.busy, model.promptReview == nil,
+    guard model.workspaceVisible, let id = model.session?.id, !model.busy, model.agentReview == nil,
+      model.promptReview == nil,
       !model.pendingSecurityLock
     else { return }
     fileAction = FileActionRequest(
@@ -484,7 +489,9 @@ struct WorkspaceView: View {
   }
   func openPanel() { openPanel(into: nil) }
   func openPanel(into folder: String?) {
-    guard model.promptReview == nil, !model.busy, !model.pendingSecurityLock, !filePanel.isPresented else {
+    guard model.agentReview == nil, model.promptReview == nil, !model.busy, !model.pendingSecurityLock,
+      !filePanel.isPresented
+    else {
       return
     }
     let generation = model.securityGeneration
@@ -505,7 +512,8 @@ struct WorkspaceView: View {
     }
   }
   func route(_ urls: [URL], into folder: String? = nil) {
-    guard !model.shielded, model.promptReview == nil, !model.decrypting, !urls.isEmpty, !model.busy,
+    guard !model.shielded, model.agentReview == nil, model.promptReview == nil, !model.decrypting,
+      !urls.isEmpty, !model.busy,
       !model.pendingSecurityLock
     else { return }
     guard sheet == nil, fileAction == nil, settings == nil, model.copyDraft == nil else { return }
@@ -519,7 +527,7 @@ struct WorkspaceView: View {
     } catch { model.error = error.localizedDescription }
   }
   func drop(_ providers: [NSItemProvider]) -> Bool {
-    guard model.promptReview == nil, !model.busy, !model.pendingSecurityLock,
+    guard model.agentReview == nil, model.promptReview == nil, !model.busy, !model.pendingSecurityLock,
       providers.count <= VaultLimits.maximumFiles
     else {
       return false

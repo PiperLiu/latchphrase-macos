@@ -11,13 +11,14 @@ extension PrivateTextView {
   enum MenuCommand: Int {
     case undo = 1, redo, cut, copy, paste, selectAll, encrypt, prompt, find, replace, search, line, reveal,
       quickOpen
-    case selectLine, moveUp, moveDown, copyUp, copyDown, indent, outdent, save
+    case selectLine, moveUp, moveDown, copyUp, copyDown, indent, outdent, save, agent
   }
 
   var activeWorkspace: WorkspaceModel? {
     guard let workspace, workspace.workspaceVisible, !workspace.busy, !workspace.pendingSecurityLock,
       workspace.promptReview == nil, workspace.copyDraft == nil, !workspace.decrypting,
-      workspace.jump == nil, workspace.editor.view === self, !workspace.editor.preview,
+      workspace.jump == nil, workspace.agentReview == nil, workspace.editor.view === self,
+      !workspace.editor.preview,
       workspace.selectedID == documentID
     else { return nil }
     return workspace
@@ -88,6 +89,7 @@ extension PrivateTextView {
     menu.addItem(.separator())
     if selected {
       add(.encrypt, L("Encrypt selection…"), icon: "lock.doc", key: "c", flags: [.command, .shift])
+      add(.agent, L("Share selection with Agent…"), icon: "link")
       if workspace.textIsEditable {
         add(
           .prompt, L("Add selection to prompt"), icon: "text.badge.plus", key: "p", flags: [.command, .shift])
@@ -145,6 +147,7 @@ extension PrivateTextView {
         (delegate as? SourceEditor.Coordinator)?.publishSelection(self)
         model.addSelection()
       }
+    case .agent: activeWorkspace?.openAgent(source: .selection)
     case .find: activeWorkspace?.editor.showFind()
     case .replace: if isEditable { activeWorkspace?.editor.showFind(replace: true) }
     case .search:

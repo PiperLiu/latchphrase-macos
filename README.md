@@ -79,6 +79,15 @@ For just the highlighted text, use **Encrypt selection** (Shift-Command-C). To e
 
 Clipboard content is outside the vault. Latchphrase marks its copies transient/concealed and clears its own unchanged clipboard after 60 seconds or on lock. These markers are advisory; other apps may already have copied the content.
 
+## Read once from a local Agent
+
+1. Unlock a project and click **Agent** in the status bar. Choose a local channel. Use **Copy JSON** for a compatible stdio MCP client or **Copy TOML** for Codex. If your client uses a different settings format, use the displayed executable and arguments. Keep the same MCP process running for both calls.
+2. Click **Start pairing**. Ask the client to run `latchphrase_pair` without arguments and show the complete eight-digit result. Never enter your project password in an Agent.
+3. Return to the app and open **Review Agent request**. Enter the code from the intended client. Review the exact text, current file or selection list. You can also right-click highlighted text or open Agent from the selection list. Choose the cipher and lifetime, check every page and click **Allow one read**.
+4. Ask the same client to call `latchphrase_read` with no arguments. Use the stop button in the status bar to revoke an unused grant. Each new read requires a new pairing.
+
+The default is off. A channel number selects a local Unix socket. There is no HTTP listener, stored access token or unattended project access. Only the reviewed snapshot crosses the boundary. **The MCP client gets plaintext and can retain it or send it online.** The app's upload allowlist cannot constrain that client. Names in comments, strings and prose may survive identifier rewriting. Read the [Agent access guide](spec/agent-access.md) before sharing.
+
 ## Network
 
 The main app has **no network entitlement**. The status button opens per-project exact-host upload rules and activity. Adding a hostname makes no connection. In a verified Developer ID build, an explicit action can send an independently password-encrypted snapshot to a presigned HTTPS PUT URL, including compatible S3 endpoints, through a separately sandboxed and authenticated XPC helper. Ad-hoc local builds keep that helper OS-blocked from networking and disable the upload action. No background sync, credentials manager, website browser, or telemetry is included.

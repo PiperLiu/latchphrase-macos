@@ -1,5 +1,16 @@
 # Verification history
 
+## One-read local Agent access — 2026-12-14
+
+On macOS 27.2.1 with Apple Swift 6.4, the checkout passed formatting, strict lint and all 210 tests. The suite includes 187 XCTest cases (49 storage, 95 workspace and 43 content), 17 Swift Testing cases and six Python tests. Both catalogs contain 495 keys and cover all 448 literal source keys.
+
+- Seven `AgentAccessTests` cover both authenticated ciphers, tampering, channel binding, input bounds, client configuration, MCP lifecycle and unsupported tools, wrong-code and stale-review refusal, anonymous basket items with current drafts, a second client, duplicate pairing, revoked and repeated reads, idle expiry, project reinstall and pending locks. The context-menu test also checks the exact selected substring and refusal after shielding.
+- An off-screen AppKit harness rendered the setup, unselected state, reviewed output and active grant using invented content. It checked Chinese and English, light and dark previews, and the status control at 900 × 580. A 30-second grant was allowed to expire without a read. A subsequent authenticated request failed.
+- `make validate`, `make probe` and `make probe-device-preflight` passed. Bundle checks reported an offline UI, disabled local broker and hardened runtime. The signed executable passed the network denial, broker denial, encrypted storage round trip and noninteractive device preflight. Its stdio mode negotiated all four declared revisions and a fallback, listed only the two tools, answered ping, rejected an unpaired read and path argument, and exited on invalid channel or oversized input.
+- An isolated sandbox harness used separate ad-hoc test bundles under a disposable identifier. The stdio client was a re-signed copy of the app executable. A synthetic responder used the production local channel and key agreement code. Both ciphers carried 255,000 bytes exactly, with matching pairing digits, denial before release and no second read. This test exercises process isolation and the data path. The workspace tests separately exercise the real approval logic.
+
+These tests use synthetic data. No personal project, general clipboard contents, third-party model session or human biometric verification was used. The tests do not constitute an independent audit or establish what a particular Agent host records. See [Agent access](agent-access.md) for the disclosure boundary.
+
 ## Workspace privacy review — 2026-12-14
 
 On macOS 27.2.1 with Apple Swift 6.4, the requested checkout passed `make format`, `make validate`, `make probe` and `make probe-device-preflight`. The 203 tests comprise 180 XCTest cases (49 storage/Keychain, 88 native/workspace, 43 content), 17 Swift Testing cases and six Python tests. Both localization catalogs contain 450 keys and cover all 403 literal keys. The [review](security-audit-2026-12-14.md) records the changes and limits.

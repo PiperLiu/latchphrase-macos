@@ -13,6 +13,8 @@ final class WorkspaceModel: ObservableObject {
   let store: VaultStore
   private let saveDeviceKey: @Sendable (Data, UUID) throws -> Void
   let broker = BrokerClient()
+  let agent = AgentAccess()
+  @Published var agentReview: AgentReview?
   let operation = OperationMonitor()
   var uploadTask: Task<Void, Never>?
   @Published private(set) var securityGeneration: UInt64 = 0
@@ -22,6 +24,7 @@ final class WorkspaceModel: ObservableObject {
     didSet {
       cachedIndex = nil
       if session?.id != oldValue?.id {
+        agent.stop(); agentReview = nil
         projectSearch.clear()
       } else if !projectSearch.query.isEmpty && !savingContent {
         projectSearch.update(self)
@@ -115,6 +118,7 @@ final class WorkspaceModel: ObservableObject {
   @Published var shielded = false {
     didSet {
       if shielded {
+        agentReview = nil
         if !oldValue { securityGeneration &+= 1 }
         promptReview = nil; copyDraft = nil; decrypting = false; dragTicket = nil
         projectSearch.clear(); jump = nil; sidebarFocus = 0
@@ -201,6 +205,7 @@ final class WorkspaceModel: ObservableObject {
   }
   func install(_ value: VaultSession) {
     guard !pendingSecurityLock else { refresh(); return }
+    agent.stop(); agentReview = nil
     cancelAutosave()
     securityGeneration &+= 1
     protectedBuffers.revoke()
@@ -443,6 +448,7 @@ final class WorkspaceModel: ObservableObject {
     }
   }
   @discardableResult func lock() -> Bool {
+    agent.stop()
     PreferencePrivacy.shared.purge()
     SecureClipboard.clearOwned()
     if busy { requestSecurityLock(); return false }
@@ -463,6 +469,7 @@ final class WorkspaceModel: ObservableObject {
     return true
   }
   func requestSecurityLock() {
+    agent.stop()
     securityGeneration &+= 1
     pendingSecurityLock = true; transfer = nil; incomingPayload = nil
     shielded = true

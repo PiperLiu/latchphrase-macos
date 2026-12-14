@@ -13,6 +13,7 @@
 | 9 | Optional obfuscation | Identifier pseudonyms and whitespace compaction, explicit preview | Heuristics may change code semantics; secrets are not reliably removed |
 | 10 | Chat-channel cost increase | Exact selection or explicit clipboard text, local AES-GCM message and reader, optional Python chat recipe, separate key by default, optional included key for chat | Recipient instructions are not enforceable; included-key mode is obfuscation, not E2EE; Python execution and cryptography dependency required on receiving side |
 | 11 | English project, bilingual UI | English code/docs, en/zh-Hans catalogs, in-app language setting | Dynamic filenames and external OS error strings retain their native language |
+| 12 | [Local MCP](agent-access.md) | Off by default, user-selected local channel, human code verification, original or pseudonymized read-only snapshot, AES-256-GCM or ChaCha20-Poly1305, one read in 30/60/180 seconds | 256 KiB, one paired stdio process, no path API, HTTP listener or persistent grants. A recipient can keep or forward its plaintext |
 
 ## Interaction and persistence
 

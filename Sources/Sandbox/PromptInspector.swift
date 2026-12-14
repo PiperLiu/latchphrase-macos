@@ -74,6 +74,7 @@ struct PromptInspector: View {
         HStack {
           Button(L("Clear selections")) { model.promptSelections = [] }.buttonStyle(.borderless)
           Spacer()
+          Button(L("Agent")) { model.openAgent(source: .basket) }.help(L("Agent access"))
           Button(L("Next…")) { model.beginPromptReview() }.buttonStyle(.borderedProminent)
         }.disabled(model.promptSelections.isEmpty || model.busy)
       }.padding(14)

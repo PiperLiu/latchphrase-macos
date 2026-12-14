@@ -37,6 +37,10 @@ Code fences exceed the longest embedded run of backticks and are size-checked be
 
 Identifier rewriting is a heuristic readability transform, not anonymization or encryption. It does not parse any language or guarantee valid code. It preserves common keywords, quoted strings and comments; those can still contain secrets. File paths and the tree remain visible. Whitespace compaction can change semantics, including Python indentation and strings. Both options default off. The UI must show these limitations before copying transformed text.
 
+## Agent snapshots
+
+[Local MCP](agent-access.md) uses a separate disclosure action. The exact selection and current document options return text without a header. Basket items use the prompt composer with synthetic item numbers, no tree, and a shared identifier map. The input may include confirmed unsaved edits. A new lexical map is built for each preview. The rename switch defaults on for Agent review. Quoted strings, comments, non-ASCII text and information in the text itself can still identify a project or contain credentials. Only the visible review can authorize a read and the approved text includes all preview pages.
+
 ## Chat envelope v1
 
 The feature supports the user's intended same-message obfuscation workflow. Each invocation creates a fresh random 256-bit key and a CryptoKit AES-GCM sealed box. The base64 payload is `nonce (12 bytes) || ciphertext || tag (16 bytes)`. Additional authenticated data is the UTF-8 string `latchphrase.chat.v1`.

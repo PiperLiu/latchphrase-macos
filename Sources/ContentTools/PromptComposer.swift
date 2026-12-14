@@ -36,6 +36,12 @@ public enum PromptComposer {
   public static let maximumOutputBytes = 8 * 1_024 * 1_024
   private static let maximumItems = 10_000
 
+  public static func renamingIdentifiers(in text: String) throws -> String {
+    guard text.utf8.count <= maximumOutputBytes else { throw ContentError.limitExceeded }
+    var mapping: [String: String] = [:]
+    return try pseudonymize(text, mapping: &mapping)
+  }
+
   public static func compose(
     selections: [PromptSelection], allPaths: [String], options: PromptOptions = PromptOptions()
   ) throws -> String {

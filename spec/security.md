@@ -34,6 +34,12 @@ Shielding immediately revokes registered source, find, clipboard and review buff
 
 Explicit copy prepares one pasteboard item with concealed/transient/generated markers before publishing it, and uses `NSPasteboard.ContentsOptions.currentHostOnly` to exclude Universal Clipboard. Markers are advisory to clipboard managers. While running, the app clears its own unchanged revision after 60 seconds or on lock/normal quit, preserving any later clipboard content from another app. A crash or forced termination can prevent timer cleanup. Cut removes source text only after a successful copy. Other local apps can still read the pasteboard during that interval; clearing cannot recall a copy already observed by another process.
 
+## Local Agent boundary
+
+The only additional plaintext disclosure is an explicit read-once [MCP transfer](agent-access.md). The GUI owns the approval UI and never accepts an approval, path, project selector or transformation from a tool. Both executable modes have the same sandbox identity. The stdio entry runs before SwiftUI starts and invokes no project storage or Keychain APIs. This is code separation within the signed application, with no new OS privilege boundary between modes.
+
+Inactivity dismisses the review and revokes its registered text views. Switching apps deliberately keeps a time-limited pairing or previously approved sealed reply available. Lock requests, including busy and failed-save locks, stop it immediately. The GUI checks the continuous idle and grant deadlines again at the read handoff. One read consumes the grant even if delivery fails. The recipient receives plaintext through its own stdio pipes. Local encryption cannot constrain client logs, model providers or use of the result. Never grant access to an untrusted client or copy an unknown pairing code into the app.
+
 ## Known limits
 
 - An attacker controlling macOS, administrator/root access, malicious code injection, accessibility access, or screen recording may obtain open content. This is not a virtual machine or defense against a compromised operating system.

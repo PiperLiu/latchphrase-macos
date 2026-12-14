@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Added read-once [local MCP sharing](spec/agent-access.md) with pairing, optional symbol renaming, plaintext preview and revocation. Both modes retain the existing sandbox entitlements.
+
 ## 0.1.0 — 2026-11-15
 
 First native Latchphrase release: authenticated encrypted projects, password and optional device unlock, independent portable exports, memory-only source/Markdown/image/audio viewing, bounded file/folder/ZIP imports, prompt range composition, illustrated chat obfuscation, and an offline editor with an isolated encrypted-upload broker. Includes English and Simplified Chinese UI, versioned specifications, security regression tests, formatting, CI, and signed app packaging.
