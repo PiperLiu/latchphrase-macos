@@ -19,6 +19,8 @@ struct AgentReview: Identifiable, Sendable {
 
   let id = UUID()
   let generation: UInt64
+  let fileID: UUID?
+  let selectionRange: NSRange?
   let selection: String?
   let file: String?
   let basket: PromptReview?
@@ -30,6 +32,24 @@ struct AgentReview: Identifiable, Sendable {
     case .selection: selection != nil
     case .file: file != nil
     case .basket: basket != nil
+    }
+  }
+
+  enum Coverage { case excerpt, whole }
+
+  func coverage(for source: Source) -> [UUID: Coverage] {
+    guard available(source) else { return [:] }
+    switch source {
+    case .selection, .file:
+      guard let fileID else { return [:] }
+      return [fileID: source == .file ? .whole : .excerpt]
+    case .basket:
+      var files: [UUID: Coverage] = [:]
+      for item in basket?.items ?? [] where files[item.fileID] != .whole {
+        files[item.fileID] = item.ranges.isEmpty ? .whole : .excerpt
+      }
+      return files
+    case .unselected: return [:]
     }
   }
 
@@ -64,7 +84,35 @@ struct AgentReview: Identifiable, Sendable {
   @Published private(set) var phase = Phase.off
   @Published private(set) var channel = AgentChannel.defaultNumber
   @Published private(set) var deadline: ContinuousClock.Instant?
+  // These local badges describe the frozen output. No path or identifier enters the tool response.
+  private(set) var coverage: [UUID: AgentReview.Coverage] = [:]
   private(set) var cipher: AgentCipher?
+  private var resume: ReturnPoint?
+  private var configuredReview: UUID?
+
+  func configurationCopied(in review: AgentReview) {
+    if !active { configuredReview = review.id }
+  }
+
+  struct ReturnPoint {
+    let file: UUID?
+    let selection: NSRange?
+    let basket: Bool
+  }
+
+  func rememberHandoff(_ review: AgentReview?) {
+    guard let review, phase == .waiting || phase == .pending || configuredReview == review.id else { return }
+    resume = ReturnPoint(
+      file: review.fileID, selection: review.selectionRange, basket: review.initial == .basket)
+  }
+
+  func takeHandoff() -> ReturnPoint? {
+    defer { resume = nil; configuredReview = nil }
+    guard let resume else { return nil }
+    if !active, configuredReview != nil { return resume }
+    guard valid(), phase == .waiting || phase == .pending else { return nil }
+    return resume
+  }
   private(set) var byteCount = 0
   private var listener: AgentChannel.Listener?
   private var identity = UUID()
@@ -121,6 +169,10 @@ struct AgentReview: Identifiable, Sendable {
     }
     let sealed = try pair.seal(output.preview.text, cipher: cipher)
     guard valid() else { throw AgentChannel.Failure.unavailable }
+    let granted = review.coverage(for: options.source)
+    guard !granted.isEmpty else { throw AgentChannel.Failure.invalid }
+    coverage = granted
+    resume = nil
     ciphertext = sealed
     self.cipher = cipher
     byteCount = output.preview.text.utf8.count
@@ -166,12 +218,15 @@ struct AgentReview: Identifiable, Sendable {
     timeout?.cancel()
     timeout = nil
     identity = UUID()
+    configuredReview = nil
     listener = nil
     deadline = nil
     pair = nil
     clientKey = nil
     serverKey = nil
     ciphertext = nil
+    coverage = [:]
+    resume = nil
     cipher = nil
     byteCount = 0
     workspace = nil
@@ -181,17 +236,35 @@ struct AgentReview: Identifiable, Sendable {
 }
 
 extension WorkspaceModel {
-  func openAgent(source: AgentReview.Source? = nil) {
+  func openAgent(source: AgentReview.Source? = nil, returning: AgentAccess.ReturnPoint? = nil) {
     guard workspaceVisible, !pendingSecurityLock, !busy, agentReview == nil, jump == nil,
       promptReview == nil, copyDraft == nil, !decrypting, let session
     else { return }
     if agent.phase == .shared {
       agentReview = AgentReview(
-        generation: securityGeneration, selection: nil, file: nil, basket: nil, initial: .unselected)
+        generation: securityGeneration, fileID: nil, selectionRange: nil, selection: nil, file: nil,
+        basket: nil, initial: .unselected)
       return
     }
-    let selection = editor.view.flatMap { view in
-      view.activeWorkspace === self ? view.selectedText() : nil
+    // Returning to a pairing flow rebuilds the preview from a visible editor. Never retain text
+    // across a shield or replace an unavailable selection with an entire file.
+    var selection: String?
+    var range: NSRange?
+    if let returning {
+      if returning.file == selectedID, textIsEditable, let original = returning.selection,
+        original.location >= 0, original.length > 0, original.location <= text.utf16.count,
+        original.length <= text.utf16.count - original.location
+      {
+        selection = (text as NSString).substring(with: original)
+        range = original
+      }
+    } else if let view = editor.view, view.activeWorkspace === self {
+      selection = view.selectedText()
+      if selection != nil, textIsEditable, view.selectedRanges.count == 1,
+        view.string.utf8.elementsEqual(text.utf8)
+      {
+        range = view.selectedRange()
+      }
     }
     if source == .selection && selection == nil { return }
     let fileText = textIsEditable && !text.isEmpty ? text : nil
@@ -204,9 +277,12 @@ extension WorkspaceModel {
       }
       basket = PromptReview(items: promptSelections, files: files, allPaths: [])
     }
-    let initial = source ?? (selection != nil ? .selection : .unselected)
+    let initial =
+      source
+      ?? (returning?.basket == true && basket != nil ? .basket : selection != nil ? .selection : .unselected)
     agentReview = AgentReview(
-      generation: securityGeneration, selection: selection, file: fileText,
+      generation: securityGeneration, fileID: selectedID, selectionRange: range, selection: selection,
+      file: fileText,
       basket: basket, initial: initial)
   }
 }

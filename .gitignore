@@ -19,6 +19,19 @@ __pycache__/
 .env
 .env.*
 
+# Local sessions and credential exports. Keep project-level Codex settings trackable.
+.codex/auth.json
+.codex/history.jsonl
+.codex/sessions/
+.codex/archived_sessions/
+.codex/log/
+.netrc
+.git-credentials
+cookies.txt
+cookies.sqlite
+Cookies
+Cookies-journal
+
 # Private keys, certificates, provisioning profiles, and Keychain exports.
 *.key
 *.pem

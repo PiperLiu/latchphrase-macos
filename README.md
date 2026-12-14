@@ -81,10 +81,11 @@ Clipboard content is outside the vault. Latchphrase marks its copies transient/c
 
 ## Read once from a local Agent
 
-1. Unlock a project and click **Agent** in the status bar. Choose a local channel. Use **Copy JSON** for a compatible stdio MCP client or **Copy TOML** for Codex. If your client uses a different settings format, use the displayed executable and arguments. Keep the same MCP process running for both calls.
-2. Click **Start pairing**. Ask the client to run `latchphrase_pair` without arguments and show the complete eight-digit result. Never enter your project password in an Agent.
-3. Return to the app and open **Review Agent request**. Enter the code from the intended client. Review the exact text, current file or selection list. You can also right-click highlighted text or open Agent from the selection list. Choose the cipher and lifetime, check every page and click **Allow one read**.
-4. Ask the same client to call `latchphrase_read` with no arguments. Use the stop button in the status bar to revoke an unused grant. Each new read requires a new pairing.
+1. **Set up.** Unlock a project and open **Agent** in the status bar. Merge the JSON into your MCP client settings or use **Copy TOML** for Codex. Already configured? Check the channel and select **Ready to pair**.
+2. **Pair.** Click **Copy pairing prompt** and send it in the intended Agent chat. Keep the sheet open while you switch apps. Return with the eight-digit code. The app resumes the current step. Never send a project password to an Agent.
+3. **Share.** Enter the code, choose the scope and check every page. For a specific passage, right-click selected text. For multiple items, open Agent from the selection list. Click **Allow one read**, then **Copy reading prompt** and send it in the same chat. Keep the same MCP process running.
+
+A link badge in Files shows whether a file or excerpt is included in an unused snapshot. Select a badge to view or revoke the grant. Later edits stay private. Each new read requires fresh approval.
 
 The default is off. A channel number selects a local Unix socket. There is no HTTP listener, stored access token or unattended project access. Only the reviewed snapshot crosses the boundary. **The MCP client gets plaintext and can retain it or send it online.** The app's upload allowlist cannot constrain that client. Names in comments, strings and prose may survive identifier rewriting. Read the [Agent access guide](spec/agent-access.md) before sharing.
 

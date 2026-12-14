@@ -37,3 +37,7 @@ Expanded directories and navigator selection stay in memory and clear on lock/se
 ## Regression coverage
 
 `VaultDirectoryTests` covers legacy read/format upgrade, empty-directory round trips, independent package keys, version downgrade rejection, identity-preserving subtree moves, empty parent retention, collision/path failures and authenticated malformed manifests. `ContextNavigationTests` covers menu eligibility, explicit path copies, breadcrumb children, scoped search after rename, jump parsing, Unicode columns and encrypted duplication. `ProjectFileOperationTests` covers dirty-buffer commit, failed-save recovery, tab/basket identities, empty-tree navigation, opaque drag payloads and token revocation/replay. Network tests exercise canonical format-3 exports and reject other versions. Packaged UI evidence is recorded in [verification](verification.md).
+
+## Agent snapshot indicators
+
+The tree marks files included in a live [Agent snapshot](agent-access.md) by UUID. A file or excerpt badge opens the grant without navigating to another file or adding anything to the selection list. A duplicated file with a new identity does not inherit a badge.

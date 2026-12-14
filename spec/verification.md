@@ -1,5 +1,14 @@
 # Verification history
 
+## Guided Agent access — 2026-12-14
+
+On macOS 27.2.1 with Apple Swift 6.4, `make format`, `make validate`, `make probe` and `make probe-device-preflight` passed. All 213 tests passed, including 190 XCTest cases (49 storage, 98 workspace and 43 content), 17 Swift Testing cases and six Python tests. The English and Simplified Chinese catalogs have 524 keys each and cover all 470 literal source keys.
+
+- Ten Agent access tests include three new cases covering the round trip to a client, instructions copied to an isolated pasteboard, selection revalidation, explicit sheet dismissal, lock cleanup and mixed file and range badges that disappear on consumption.
+- An off-screen AppKit harness rendered configuration, pairing, scope selection, review, the active grant and mixed coverage badges with synthetic data. Checks included Chinese and English review states and both appearances. No private projects, real client sessions or human biometric prompts were used.
+- The signed package denied network access, rejected broker use without trusted signing, passed an encrypted storage round trip and passed a noninteractive Keychain preflight.
+- `git check-ignore --no-index` matched all eleven sample credential, session and cookie paths added to the ignore rules. A sample `.codex/config.toml` remained eligible for tracking. Ignore rules do not remove previously tracked data.
+
 ## One-read local Agent access — 2026-12-14
 
 On macOS 27.2.1 with Apple Swift 6.4, the checkout passed formatting, strict lint and all 210 tests. The suite includes 187 XCTest cases (49 storage, 95 workspace and 43 content), 17 Swift Testing cases and six Python tests. Both catalogs contain 495 keys and cover all 448 literal source keys.

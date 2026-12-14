@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Guided Agent setup, pairing and sharing with copyable prompts, automatic return to review and per-file snapshot indicators.
+- Extended Git ignore rules for local Codex sessions, credential exports and cookie stores.
 - Added read-once [local MCP sharing](spec/agent-access.md) with pairing, optional symbol renaming, plaintext preview and revocation. Both modes retain the existing sandbox entitlements.
 
 ## 0.1.0 — 2026-11-15

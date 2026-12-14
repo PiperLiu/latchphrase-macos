@@ -394,6 +394,33 @@ struct FileTree: View {
   }
 }
 
+/// The live grant is keyed by file identity. Sorting, filtering and renaming cannot move its
+/// indicator to a different file that happens to reuse a path.
+private struct AgentFileBadge: View {
+  @ObservedObject var access: AgentAccess
+  let id: UUID
+  let open: () -> Void
+
+  var body: some View {
+    if access.phase == .shared, let coverage = access.coverage[id] {
+      let whole = coverage == .whole
+      let detail =
+        whole
+        ? L("Agent can read one snapshot of this file. View or revoke access.")
+        : L("Agent can read one snapshot of an excerpt. View or revoke access.")
+      Button(action: open) {
+        HStack(spacing: 3) {
+          Image(systemName: "link")
+          Text(whole ? L("File") : L("Excerpt"))
+        }
+        .font(.system(size: 10, weight: .medium)).foregroundStyle(Color.accentColor)
+        .fixedSize().padding(.horizontal, 6).padding(.vertical, 2)
+        .background(Color.accentColor.opacity(0.12), in: Capsule())
+      }.buttonStyle(.plain).help(detail).accessibilityLabel(detail).padding(.trailing, 5)
+    }
+  }
+}
+
 private struct FileTreeRow: View {
   let row: TreeRow
   let selected: Bool
@@ -441,6 +468,9 @@ private struct FileTreeRow: View {
             targeted: $targeted)
         }
         .contextMenu { itemMenu }
+      if let id = node.fileID {
+        AgentFileBadge(access: model.agent, id: id) { model.openAgent() }
+      }
       if let id = node.fileID, inspector && node.isText {
         sidebarButton(L("Add entire file to prompt"), "plus.circle") {
           model.addSelection(wholeFile: true, fileID: id)

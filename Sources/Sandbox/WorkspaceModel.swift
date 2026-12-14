@@ -118,6 +118,7 @@ final class WorkspaceModel: ObservableObject {
   @Published var shielded = false {
     didSet {
       if shielded {
+        agent.rememberHandoff(agentReview)
         agentReview = nil
         if !oldValue { securityGeneration &+= 1 }
         promptReview = nil; copyDraft = nil; decrypting = false; dragTicket = nil
@@ -493,6 +494,7 @@ final class WorkspaceModel: ObservableObject {
     if pendingSecurityLock { requestSecurityLock(); return }
     guard acceptInput() else { return }
     shielded = false
+    if let intent = agent.takeHandoff() { openAgent(returning: intent) }
   }
   func rememberKey() {
     guard workspaceVisible, promptReview == nil, !busy, !pendingSecurityLock, save(), let session else {

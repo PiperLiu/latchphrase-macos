@@ -15,7 +15,7 @@ struct AgentMCP {
 
   init(channel: Int) { self.channel = channel }
 
-  enum Configuration { case json, codex }
+  enum Configuration: String { case json, codex }
 
   static func configuration(channel: Int, executable: String, format: Configuration = .json) throws -> String
   {

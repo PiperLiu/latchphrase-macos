@@ -120,6 +120,7 @@ import XCTest
     XCTAssertThrowsError(try submit(pair.code, options))
     model.agentReview = nil
     try approve(model, pair: pair, cipher: .chacha)
+    XCTAssertEqual(model.agent.coverage, [try XCTUnwrap(model.selectedID): .whole])
     model.text = "later edit"
     model.shielded = true
     await denied(Data(repeating: 2, count: 33), channel)
@@ -153,6 +154,7 @@ import XCTest
       }
       await denied(pair.request, channel)
       XCTAssertFalse(model.agent.active)
+      XCTAssertTrue(model.agent.coverage.isEmpty)
       model.lastActivity = .now
     }
   }
@@ -200,6 +202,115 @@ import XCTest
     XCTAssertEqual(lines[2], #"args = ["--mcp-stdio","--channel","60123"]"#)
     XCTAssertThrowsError(try AgentMCP.configuration(channel: 1024, executable: "/a\nb", format: .codex))
     XCTAssertThrowsError(try AgentMCP.configuration(channel: 65536, executable: "/Applications/Test"))
+  }
+
+  func testPromptHandoffRebuildsSelectionAndCopiesOnlyInstructions() async throws {
+    let (model, root) = try workspace()
+    let board = NSPasteboard(name: .init("AgentAccessTests.\(UUID())"))
+    let clipboard = ClipboardController(board: board)
+    defer {
+      clipboard.clearOwned(); board.releaseGlobally()
+      model.agent.stop()
+      try? FileManager.default.removeItem(at: root)
+    }
+    let file = try XCTUnwrap(model.file)
+    let editor = SourceEditor(
+      text: model.text, path: file.path, onChange: { _ in },
+      onSelection: { _ in }, tools: model.editor, fileID: file.id, workspace: model)
+    let coordinator = editor.makeCoordinator()
+    let scroll = editor.makeScrollView(coordinator: coordinator, buffers: model.protectedBuffers)
+    defer { SourceEditor.dismantleNSView(scroll, coordinator: coordinator) }
+    let view = try XCTUnwrap(scroll.documentView as? PrivateTextView)
+    model.editor.view = view
+    view.setSelectedRange((model.text as NSString).range(of: "secretBird"))
+    model.openAgent(source: .selection)
+    let initial = try XCTUnwrap(model.agentReview)
+    model.agent.configurationCopied(in: initial)
+    model.shielded = true
+    XCTAssertNil(model.agentReview)
+    XCTAssertTrue(view.string.isEmpty)
+    model.becameActive()
+    let setup = try XCTUnwrap(model.agentReview)
+    XCTAssertNotEqual(setup.id, initial.id)
+    XCTAssertFalse(model.agent.active)
+    XCTAssertEqual(setup.selection, "secretBird")
+    let number = Int.random(in: 41000...48000)
+    try model.agent.start(number, in: model)
+    XCTAssertTrue(AgentPrompt.pair.copy(in: model, review: setup, clipboard: clipboard))
+    XCTAssertFalse(AgentPrompt.read.copy(in: model, review: setup, clipboard: clipboard))
+    let message = try XCTUnwrap(board.string(forType: .string))
+    XCTAssertEqual(message, AgentPrompt.pair.message)
+    XCTAssertTrue(message.contains("latchphrase_pair"))
+    XCTAssertFalse(message.contains("secretBird"))
+    XCTAssertFalse(message.contains(file.path))
+    model.shielded = true
+    let peer = try await connect(model, channel: number)
+    XCTAssertNil(model.agentReview)
+    model.becameActive()
+    let review = try XCTUnwrap(model.agentReview)
+    XCTAssertEqual(review.initial, .selection)
+    XCTAssertNotEqual(review.id, setup.id)
+    let flags = AgentReview.Options(source: .selection, rename: false)
+    let output = try review.build(flags)
+    XCTAssertEqual(output.preview.text, "secretBird")
+    try model.agent.approve(code: peer.code, output: output, options: flags, cipher: .aes, seconds: 60)
+    XCTAssertEqual(model.agent.coverage, [file.id: .excerpt])
+    XCTAssertFalse(AgentPrompt.read.copy(in: model, review: setup, clipboard: clipboard))
+    XCTAssertTrue(AgentPrompt.read.copy(in: model, review: review, clipboard: clipboard))
+    let instruction = try XCTUnwrap(board.string(forType: .string))
+    XCTAssertTrue(instruction.contains("latchphrase_read"))
+    XCTAssertFalse(instruction.contains(peer.code))
+    XCTAssertFalse(instruction.contains("secretBird"))
+    model.shielded = true
+    model.becameActive()
+    XCTAssertNil(model.agentReview)
+    XCTAssertFalse(AgentPrompt.read.copy(in: model, review: review, clipboard: clipboard))
+    model.agent.stop()
+    XCTAssertTrue(model.agent.coverage.isEmpty)
+  }
+
+  func testBasketBadgesTrackOnlyApprovedFileIDsAndClearOnRead() async throws {
+    let (model, root) = try workspace()
+    defer { model.agent.stop(); try? FileManager.default.removeItem(at: root) }
+    let first = try XCTUnwrap(model.file)
+    let second = try XCTUnwrap(model.files.first { $0.id != first.id })
+    let number = Int.random(in: 49000...57000)
+    try model.agent.start(number, in: model)
+    let peer = try await connect(model, channel: number)
+    model.selectedRanges = [1...1]
+    model.addSelection()
+    model.addSelection(wholeFile: true, fileID: second.id)
+    model.openAgent(source: .basket)
+    let review = try XCTUnwrap(model.agentReview)
+    let flags = AgentReview.Options(source: .basket)
+    let output = try review.build(flags)
+    XCTAssertTrue(model.agent.coverage.isEmpty)
+    try model.agent.approve(code: peer.code, output: output, options: flags, cipher: .aes, seconds: 30)
+    XCTAssertEqual(model.agent.coverage, [first.id: .excerpt, second.id: .whole])
+    model.agentReview = nil
+    model.promptSelections = []
+    model.open(second)
+    XCTAssertEqual(model.agent.coverage[first.id], .excerpt)
+    XCTAssertNil(model.agent.coverage[UUID()])
+    let reply = try await Task.detached { try AgentChannel.exchange(peer.request, channel: number) }.value
+    XCTAssertEqual(try peer.open(reply), output.preview.text)
+    XCTAssertTrue(model.agent.coverage.isEmpty)
+  }
+
+  func testClosedReviewDoesNotReopenOnReturnAndLockDropsHandoff() throws {
+    let (model, root) = try workspace()
+    defer { model.agent.stop(); try? FileManager.default.removeItem(at: root) }
+    try model.agent.start(Int.random(in: 58000...64000), in: model)
+    model.openAgent()
+    model.agentReview = nil
+    model.shielded = true
+    model.becameActive()
+    XCTAssertNil(model.agentReview)
+    model.openAgent()
+    model.shielded = true
+    model.requestSecurityLock()
+    XCTAssertNil(model.agent.takeHandoff())
+    XCTAssertFalse(model.agent.active)
   }
 
   func testConfigurationAndRPCValidation() throws {
