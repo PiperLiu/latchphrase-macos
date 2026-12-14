@@ -3,6 +3,7 @@ import Darwin
 import NetworkBridge
 import NetworkPolicy
 import SwiftUI
+import VaultCore
 
 @main
 struct LatchphraseApp: App {
@@ -13,6 +14,37 @@ struct LatchphraseApp: App {
   @AppStorage("editorFontSize") private var editorFontSize = 14
   init() {
     // Run diagnostics before SwiftUI opens a library window or activates the application.
+    if CommandLine.arguments.contains("--device-preflight") {
+      // Use a fresh account and request attributes only. Do not open a vault or invoke authentication.
+      switch VaultKeychain.availability(projectID: UUID()) {
+      case .notEnrolled:
+        print("DEVICE_PREFLIGHT_QUERY_PASSED")
+        exit(0)
+      case .unavailable(let status):
+        print("DEVICE_PREFLIGHT_UNAVAILABLE \(status)")
+      default:
+        print("DEVICE_PREFLIGHT_INCONCLUSIVE")
+      }
+      exit(1)
+    }
+    if CommandLine.arguments.contains("--device-unlock-probe") {
+      let reason = L("Verify device unlock using a temporary Latchphrase test key")
+      Task.detached {
+        do {
+          try VaultKeychain.verifyUserPresence(reason: reason)
+          print("DEVICE_PRESENCE_AND_CLEANUP_PASSED")
+          exit(0)
+        } catch is VaultKeychain.DiagnosticCleanupError {
+          print("DEVICE_PROBE_CLEANUP_UNCONFIRMED")
+        } catch let failure as VaultKeychainError {
+          print("DEVICE_PROBE_KEYCHAIN_STATUS \(failure.status)")
+        } catch {
+          print("DEVICE_PROBE_FAILED")
+        }
+        exit(1)
+      }
+      dispatchMain()
+    }
     if CommandLine.arguments.contains("--broker-probe") {
       Task.detached {
         do {
@@ -76,9 +108,7 @@ struct LatchphraseApp: App {
         .onReceive(
           NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.sessionDidResignActiveNotification)
         ) { _ in model.requestSecurityLock() }
-        .onReceive(Timer.publish(every: 15, on: .main, in: .common).autoconnect()) { _ in
-          if Date().timeIntervalSince(model.lastActivity) > 300 { model.requestSecurityLock() }
-        }
+        .task { await model.monitorIdleTime() }
     }
     .defaultSize(width: 1180, height: 760)
     .windowToolbarStyle(.unifiedCompact(showsTitle: false))
@@ -172,7 +202,7 @@ struct LatchphraseApp: App {
       .keyDown, .leftMouseDown, .rightMouseDown, .scrollWheel,
     ]) { event in
       let model = WorkspaceModel.shared
-      model.lastActivity = Date()
+      guard model.acceptInput() else { return nil }
       if event.type == .keyDown, let window = event.window, window === model.workspaceWindow,
         window.attachedSheet == nil, model.workspaceVisible, !model.busy,
         model.selectedID != nil, model.jump == nil, model.promptReview == nil, model.copyDraft == nil,
@@ -219,7 +249,7 @@ struct PreferencesView: View {
       }
       LabeledContent(L("Security"), value: L("Locks after 5 minutes of inactivity"))
       LabeledContent(L("Privacy"), value: L("Hides the workspace when inactive"))
-      if model.session != nil { DeviceUnlockSettings(model: model) }
+      if model.workspaceVisible { DeviceUnlockSettings(model: model).id(model.session?.id) }
       Text("Latchphrase 0.1.0").foregroundStyle(.secondary)
     }.formStyle(.grouped).frame(width: 580, height: 440).padding(12).id(language)
   }

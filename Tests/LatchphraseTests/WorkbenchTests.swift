@@ -172,7 +172,7 @@ final class WorkbenchTests: XCTestCase {
     defer { try? FileManager.default.removeItem(at: root) }
     let model = try notebook(root)
     model.shielded = true
-    model.lastActivity = Date().addingTimeInterval(-301)
+    model.lastActivity = .now.advanced(by: .seconds(-301))
     model.becameActive()
     XCTAssertNil(model.session)
     XCTAssertFalse(model.workspaceVisible)

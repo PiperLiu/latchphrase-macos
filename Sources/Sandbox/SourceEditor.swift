@@ -30,8 +30,10 @@ struct SourceEditor: NSViewRepresentable {
   var onCopy: ((Bool) -> Void)?
 
   func makeCoordinator() -> Coordinator { Coordinator(self) }
-  func makeNSView(context: Context) -> NSScrollView { makeScrollView(coordinator: context.coordinator) }
-  func makeScrollView(coordinator: Coordinator) -> NSScrollView {
+  func makeNSView(context: Context) -> NSScrollView {
+    makeScrollView(coordinator: context.coordinator, buffers: context.environment.protectedBuffers)
+  }
+  func makeScrollView(coordinator: Coordinator, buffers: ProtectedBuffers? = nil) -> NSScrollView {
     let scroll = EditorScrollView()
     let view = PrivateTextView(frame: NSRect(x: 0, y: 0, width: 640, height: 400))
     view.isRichText = false
@@ -80,6 +82,7 @@ struct SourceEditor: NSViewRepresentable {
     scroll.documentView = view
     scroll.hasVerticalScroller = field == nil
     scroll.autohidesScrollers = true
+    (workspace?.protectedBuffers ?? buffers)?.register(view)
     coordinator.configure(view, scroll: scroll, initial: true)
     coordinator.highlight(view)
     return scroll
@@ -87,15 +90,7 @@ struct SourceEditor: NSViewRepresentable {
   static func dismantleNSView(_ scroll: NSScrollView, coordinator: Coordinator) {
     if let view = scroll.documentView as? PrivateTextView {
       if let id = coordinator.parent.fileID { coordinator.parent.tools?.remember(view, id: id) }
-      view.delegate = nil; view.textStorage?.delegate = nil
-      view.workspace = nil; view.documentID = nil
-      view.field = nil; view.onEncrypt = nil; view.onCopy = nil; view.onLimit = nil; view.lines = .init("")
-      view.onInputTransactionEnded = nil
-      view.inputContext?.discardMarkedText()
-      view.unmarkText()
-      view.undoManager?.removeAllActions()
-      view.string = ""
-      view.textStorage?.setAttributedString(NSAttributedString(string: ""))
+      view.discardSensitiveContent()
     }
     scroll.documentView = nil
     scroll.verticalRulerView?.clientView = nil
@@ -181,9 +176,9 @@ struct SourceEditor: NSViewRepresentable {
     }
 
     func update(_ source: SourceEditor, in scroll: NSScrollView) {
+      guard let view = scroll.documentView as? PrivateTextView, !view.revoked else { return }
       let changedLanguage = parent.path != source.path
       parent = source
-      guard let view = scroll.documentView as? PrivateTextView else { return }
       // SwiftUI can refresh for selection, status, or toolbar changes while the model still
       // contains committed text. AppKit owns the in-progress composition and its selection.
       guard !view.hasMarkedText(), !view.isProcessingInput else { return }
@@ -308,6 +303,7 @@ struct SourceEditor: NSViewRepresentable {
 }
 
 final class PrivateTextView: NSTextView {
+  var revoked = false
   weak var workspace: WorkspaceModel?
   var documentID: UUID?
   var lines = TextLines.Index("")
@@ -330,11 +326,13 @@ final class PrivateTextView: NSTextView {
     if inputDepth == 0 { onInputTransactionEnded?(self) }
   }
   override func setMarkedText(_ string: Any, selectedRange: NSRange, replacementRange: NSRange) {
+    guard !revoked else { return }
     inputDepth += 1
     defer { endInputTransaction() }
     super.setMarkedText(string, selectedRange: selectedRange, replacementRange: replacementRange)
   }
   override func insertText(_ string: Any, replacementRange: NSRange) {
+    guard !revoked else { return }
     inputDepth += 1
     defer { endInputTransaction() }
     super.insertText(string, replacementRange: replacementRange)
@@ -419,13 +417,48 @@ final class PrivateTextView: NSTextView {
 
   // Cocoa's shared Find pasteboard and service/print/speech actions bypass our explicit copy policy.
   override func performFindPanelAction(_ sender: Any?) {}
+  override func performTextFinderAction(_ sender: Any?) {}
+  override func dragSelection(with event: NSEvent, offset: NSSize, slideBack: Bool) -> Bool { false }
+  override func writeSelection(to pboard: NSPasteboard, type: NSPasteboard.PasteboardType) -> Bool { false }
+  override var writablePasteboardTypes: [NSPasteboard.PasteboardType] { [] }
+
+  // These AppKit commands can share a process-wide kill buffer between text responders.
+  // Keep ordinary deletion and undo in the current view's input transaction.
+  override func yank(_ sender: Any?) {}
+  override func deleteToEndOfParagraph(_ sender: Any?) {
+    erase(extend: moveToEndOfParagraphAndModifySelection, includeNextBreak: true)
+  }
+  override func deleteToBeginningOfParagraph(_ sender: Any?) {
+    erase(extend: moveToBeginningOfParagraphAndModifySelection)
+  }
+  override func deleteToEndOfLine(_ sender: Any?) {
+    erase(extend: moveToEndOfLineAndModifySelection)
+  }
+  override func deleteToBeginningOfLine(_ sender: Any?) {
+    erase(extend: moveToBeginningOfLineAndModifySelection)
+  }
+  override func deleteWordBackward(_ sender: Any?) {
+    erase(extend: moveWordBackwardAndModifySelection)
+  }
+  override func deleteWordForward(_ sender: Any?) {
+    erase(extend: moveWordForwardAndModifySelection)
+  }
+
+  private func erase(extend: (Any?) -> Void, includeNextBreak: Bool = false) {
+    guard !revoked, isEditable, !hasMarkedText(), !isProcessingInput, selectedRanges.count == 1 else {
+      return
+    }
+    if selectedRange().length == 0 { extend(nil) }
+    if includeNextBreak, selectedRange().length == 0 { moveForwardAndModifySelection(nil) }
+    if selectedRange().length > 0 { replaceAsSingleEdit("", in: selectedRange()) }
+  }
   override func startSpeaking(_ sender: Any?) {}
   override func printView(_ sender: Any?) {}
   override func validRequestor(
     forSendType sendType: NSPasteboard.PasteboardType?, returnType: NSPasteboard.PasteboardType?
   ) -> Any? { nil }
   override func menu(for event: NSEvent) -> NSMenu? {
-    guard !hasMarkedText(), !isProcessingInput else { return nil }
+    guard !revoked, !hasMarkedText(), !isProcessingInput else { return nil }
     let point = convert(event.locationInWindow, from: nil)
     window?.makeFirstResponder(self)
     if !selectionContains(point) {
@@ -439,7 +472,7 @@ final class PrivateTextView: NSTextView {
 
   @discardableResult
   func insertPlainText(from pasteboard: NSPasteboard) -> Bool {
-    guard isEditable, let value = pasteboard.string(forType: .string) else { return false }
+    guard !revoked, isEditable, let value = pasteboard.string(forType: .string) else { return false }
     insertText(value, replacementRange: selectedRange())
     return true
   }
@@ -447,7 +480,7 @@ final class PrivateTextView: NSTextView {
 
   override func copy(_ sender: Any?) { _ = copySelection() }
   func selectedText() -> String? {
-    guard !isProcessingInput, !hasMarkedText() else { return nil }
+    guard !revoked, !isProcessingInput, !hasMarkedText() else { return nil }
     let source = string as NSString
     let ranges = selectedRanges.map(\.rangeValue).filter { $0.length > 0 }
     guard !ranges.isEmpty,
@@ -461,7 +494,7 @@ final class PrivateTextView: NSTextView {
     onEncrypt?(selection)
   }
   private func copySelection() -> Bool {
-    guard let selection = selectedText() else { return false }
+    guard documentID == nil || activeWorkspace != nil, let selection = selectedText() else { return false }
     let result = SecureClipboard.copy(selection)
     onCopy?(result)
     return result

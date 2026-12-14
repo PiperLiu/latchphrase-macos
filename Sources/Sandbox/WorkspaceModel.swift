@@ -15,7 +15,8 @@ final class WorkspaceModel: ObservableObject {
   let broker = BrokerClient()
   let operation = OperationMonitor()
   var uploadTask: Task<Void, Never>?
-  private(set) var securityGeneration: UInt64 = 0
+  @Published private(set) var securityGeneration: UInt64 = 0
+  let protectedBuffers = ProtectedBuffers()
   @Published var projects: [VaultDescriptor] = []
   @Published var session: VaultSession? {
     didSet {
@@ -114,9 +115,11 @@ final class WorkspaceModel: ObservableObject {
   @Published var shielded = false {
     didSet {
       if shielded {
+        if !oldValue { securityGeneration &+= 1 }
         promptReview = nil; copyDraft = nil; decrypting = false; dragTicket = nil
         projectSearch.clear(); jump = nil; sidebarFocus = 0
         selectedRanges = []; editor.hide(fileID: selectedID)
+        protectedBuffers.revoke()
         if !pendingSecurityLock { error = nil }
       }
     }
@@ -128,7 +131,34 @@ final class WorkspaceModel: ObservableObject {
   @Published var uploadInProgress = false
   @Published var networkEvents: [String] = []
   var saveTask: Task<Void, Never>?
-  var lastActivity = Date()
+  static let idleLimit: Duration = .seconds(300)
+  var lastActivity = ContinuousClock.now
+
+  // Check the previous deadline before counting the event. A delayed UI task must not let
+  // the first keystroke after expiry renew a still-visible document.
+  @discardableResult
+  func acceptInput(at now: ContinuousClock.Instant = .now) -> Bool {
+    if pendingSecurityLock { return true }  // Allow Retry on the shield.
+    if (session != nil || busy) && now >= lastActivity.advanced(by: Self.idleLimit) {
+      requestSecurityLock()
+      return false
+    }
+    lastActivity = now
+    return true
+  }
+
+  func monitorIdleTime() async {
+    while !Task.isCancelled {
+      let deadline = lastActivity.advanced(by: Self.idleLimit)
+      do { try await Task.sleep(until: deadline, clock: .continuous) } catch { return }
+      guard !Task.isCancelled else { return }
+      let now = ContinuousClock.now
+      if now >= lastActivity.advanced(by: Self.idleLimit) {
+        lastActivity = now
+        if !pendingSecurityLock { requestSecurityLock() }
+      }
+    }
+  }
   private var textEligibility: [UUID: Bool] = [:]
   var file: VaultFile? { selectedID.flatMap { index.byID[$0] } }
   var files: [VaultFile] { index.files }
@@ -172,6 +202,8 @@ final class WorkspaceModel: ObservableObject {
   func install(_ value: VaultSession) {
     guard !pendingSecurityLock else { refresh(); return }
     cancelAutosave()
+    securityGeneration &+= 1
+    protectedBuffers.revoke()
     editor.reset(); copyDraft = nil; transfer = nil; incomingPayload = nil; decrypting = false;
     saveFailure = nil
     textEligibility = [:]
@@ -180,15 +212,16 @@ final class WorkspaceModel: ObservableObject {
     session = value; openIDs = []; selectedID = nil; promptSelections = []; promptReview = nil;
     networkEvents = []
     text = ""; selectedRanges = []; notice = ""; inspector = false
-    shielded = !(NSApp?.isActive ?? false); dirty = false; lastActivity = Date()
+    shielded = !(NSApp?.isActive ?? false); dirty = false; lastActivity = .now
     if let first = files.first { open(first) }
     refresh()
   }
   func create(
     name: String, password: String, urls: [URL], remember: Bool, options: ImportOptions = ImportOptions(),
-    showsNameWhenLocked: Bool = true, passwordHint: String = ""
+    showsNameWhenLocked: Bool? = nil, passwordHint: String = ""
   ) {
     guard promptReview == nil, !busy, !pendingSecurityLock else { return }
+    let showsNameWhenLocked = showsNameWhenLocked ?? urls.isEmpty
     busy = true
     let vaultStore = store
     let progress = operation.begin(.scanningSources)
@@ -238,7 +271,7 @@ final class WorkspaceModel: ObservableObject {
   }
   func importPackage(
     url: URL, password: String, localPassword: String,
-    showsNameWhenLocked: Bool = true, passwordHint: String = ""
+    showsNameWhenLocked: Bool = false, passwordHint: String = ""
   ) {
     guard promptReview == nil, !busy, !pendingSecurityLock, save() else { return }
     busy = true
@@ -342,7 +375,7 @@ final class WorkspaceModel: ObservableObject {
       error = L("This edit exceeds the 2 MB text or 128 MiB project limit. Try a smaller edit.")
       return
     }
-    text = newText; dirty = true; lastActivity = Date()
+    text = newText; dirty = true; lastActivity = .now
     if !projectSearch.query.isEmpty { projectSearch.update(self) }
     scheduleSave()
   }
@@ -413,6 +446,7 @@ final class WorkspaceModel: ObservableObject {
     PreferencePrivacy.shared.purge()
     SecureClipboard.clearOwned()
     if busy { requestSecurityLock(); return false }
+    shielded = true
     securityGeneration &+= 1
     promptReview = nil; copyDraft = nil; transfer = nil; incomingPayload = nil; decrypting = false;
     editor.reset()
@@ -438,25 +472,25 @@ final class WorkspaceModel: ObservableObject {
     if !busy { _ = lock() }
   }
   func beginExport(expectedProjectID: UUID, generation: UInt64) -> VaultSession? {
-    guard promptReview == nil, !busy, !pendingSecurityLock, securityGeneration == generation,
+    guard workspaceVisible, promptReview == nil, !busy, !pendingSecurityLock,
+      securityGeneration == generation,
       session?.id == expectedProjectID, save()
     else { return nil }
     busy = true
     return session
   }
   func mayFinishExport(projectID: UUID, generation: UInt64) -> Bool {
-    !pendingSecurityLock && securityGeneration == generation && session?.id == projectID
+    workspaceVisible && !pendingSecurityLock && securityGeneration == generation && session?.id == projectID
   }
   func becameActive() {
-    if pendingSecurityLock || (session != nil && Date().timeIntervalSince(lastActivity) >= 300) {
-      requestSecurityLock()
-    } else {
-      shielded = false
-    }
-    lastActivity = Date()
+    if pendingSecurityLock { requestSecurityLock(); return }
+    guard acceptInput() else { return }
+    shielded = false
   }
   func rememberKey() {
-    guard promptReview == nil, !busy, !pendingSecurityLock, save(), let session else { return }
+    guard workspaceVisible, promptReview == nil, !busy, !pendingSecurityLock, save(), let session else {
+      return
+    }
     busy = true
     let key = session.deviceKey; let id = session.id
     deviceUnlockIssue = nil
@@ -484,7 +518,8 @@ final class WorkspaceModel: ObservableObject {
     }
   }
   func forgetKey() {
-    guard promptReview == nil, !busy, !pendingSecurityLock, save(), let id = session?.id else { return }
+    guard workspaceVisible, promptReview == nil, !busy, !pendingSecurityLock, save(), let id = session?.id
+    else { return }
     busy = true
     Task {
       do {
@@ -495,7 +530,8 @@ final class WorkspaceModel: ObservableObject {
     }
   }
   func uploadSnapshot(to url: URL, password: String) {
-    guard promptReview == nil, !busy, !pendingSecurityLock, save(), let snapshot = session else { return }
+    guard workspaceVisible, promptReview == nil, !busy, !pendingSecurityLock, save(), let snapshot = session
+    else { return }
     do {
       guard BrokerClient.uploadsEnabled else { throw NetworkPolicyError.uploadUnavailable }
       _ = try NetworkPolicy.validate(url, allowedHosts: snapshot.allowedHosts)
@@ -516,7 +552,9 @@ final class WorkspaceModel: ObservableObject {
         try Task.checkCancellation()
         networkEvents.append(
           L("Uploaded") + " · \(receipt.host) · \(receipt.byteCount) bytes · HTTP \(receipt.statusCode)")
-      } catch is CancellationError {} catch {
+      } catch is CancellationError {
+        if !pendingSecurityLock { networkEvents.append(L("Upload canceled before completion.")) }
+      } catch {
         if !pendingSecurityLock { self.error = importErrorMessage(error, includeLocation: !shielded) }
         networkEvents.append(L("Upload failed") + " · " + (url.host ?? ""))
       }
@@ -549,7 +587,8 @@ final class WorkspaceModel: ObservableObject {
       files: session.files.filter { selectedFiles.contains($0.id) }, allPaths: session.files.map(\.path))
   }
   func setHosts(_ hosts: [String]) {
-    guard promptReview == nil, !busy, !pendingSecurityLock, save(), var next = session else { return }
+    guard workspaceVisible, promptReview == nil, !busy, !pendingSecurityLock, save(), var next = session
+    else { return }
     do {
       guard hosts.count <= 64 else { throw NetworkPolicyError.blockedHost }
       let normalized = try hosts.map { try NetworkPolicy.canonicalHost($0) }

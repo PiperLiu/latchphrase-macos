@@ -111,6 +111,14 @@ public enum VaultProjectMetadata {
       throw VaultError.invalidPasswordHint
     }
   }
+  /// Only while the user supplies a password. Do not keep another verifier in the open session.
+  static func checkDisclosure(name: String, visible: Bool, hint: String, password: String) throws {
+    guard !password.isEmpty else { return }
+    if hint.contains(password) || (visible && name.contains(password)) {
+      throw VaultError.credentialInCatalog
+    }
+  }
+
   private static func isSingleLine(_ value: String) -> Bool {
     !value.unicodeScalars.contains {
       CharacterSet.controlCharacters.contains($0) || CharacterSet.newlines.contains($0)

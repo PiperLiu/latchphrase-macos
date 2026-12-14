@@ -586,7 +586,14 @@ struct ProjectSheet: View {
         progress(WorkProgress(.writingVault))
         try VaultStore.writePackage(data: data, to: url)
         model.notice = L("Encrypted package exported."); dismiss()
-      } catch { failure = L(error.localizedDescription) }
+      } catch {
+        if !model.pendingSecurityLock, model.session?.id == projectID, model.securityGeneration != generation
+        {
+          model.notice = L("Export stopped when the workspace was hidden. Export again to save the package.")
+        } else {
+          failure = L(error.localizedDescription)
+        }
+      }
       processing = false; model.busy = false
     }
   }

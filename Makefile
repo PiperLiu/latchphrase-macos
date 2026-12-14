@@ -2,7 +2,7 @@ SHELL := /bin/bash
 APP_PATH ?= $(CURDIR)/dist/Latchphrase.app
 export CLANG_MODULE_CACHE_PATH := $(CURDIR)/.build/cache
 export SWIFTPM_MODULECACHE_OVERRIDE := $(CURDIR)/.build/cache
-.PHONY: help build app run format lint test check validate probe hooks clean icons icon-preview
+.PHONY: help build app run format lint test check validate probe probe-device-preflight probe-device hooks clean icons icon-preview
 
 help:
 	@echo 'Latchphrase: make format | lint | test | check | app | icons | icon-preview | probe | run | hooks'
@@ -33,6 +33,13 @@ probe:
 	"$(APP_PATH)/Contents/MacOS/Latchphrase" --sandbox-probe
 	"$(APP_PATH)/Contents/MacOS/Latchphrase" --broker-probe
 	"$(APP_PATH)/Contents/MacOS/Latchphrase" --storage-probe
+
+probe-device-preflight:
+	"$(APP_PATH)/Contents/MacOS/Latchphrase" --device-preflight
+
+# Requires a provisioned build and an operator at this Mac. Never part of CI or unattended probes.
+probe-device:
+	"$(APP_PATH)/Contents/MacOS/Latchphrase" --device-unlock-probe
 
 run: app
 	open dist/Latchphrase.app

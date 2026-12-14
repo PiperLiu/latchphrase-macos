@@ -107,6 +107,8 @@ public struct VaultStore: Sendable {
     try validatePassword(password)
     try validateName(name)
     try VaultProjectMetadata.validateHint(passwordHint)
+    try VaultProjectMetadata.checkDisclosure(
+      name: name, visible: showsNameWhenLocked, hint: passwordHint, password: password)
     try VaultLimits.validate(files: files, directories: directories)
     let id = UUID()
     let key = try VaultCrypto.random(32)
@@ -164,7 +166,7 @@ public struct VaultStore: Sendable {
   }
 
   public func importPackage(
-    _ data: Data, password: String, localPassword: String? = nil, showsNameWhenLocked: Bool = true,
+    _ data: Data, password: String, localPassword: String? = nil, showsNameWhenLocked: Bool = false,
     passwordHint: String = "", progress: ProgressHandler? = nil
   ) throws
     -> VaultSession
@@ -176,6 +178,9 @@ public struct VaultStore: Sendable {
     let key = try VaultCrypto.open(
       envelope.wrappedKey, key: kek, aad: VaultCrypto.wrapAAD(id: envelope.projectID, salt: envelope.salt))
     let imported = try decrypt(envelope, key: key, progress: progress)
+    // Check both the package password and the new local password before persisting public fields.
+    try VaultProjectMetadata.checkDisclosure(
+      name: imported.name, visible: showsNameWhenLocked, hint: passwordHint, password: password)
     // Never adopt untrusted package network permissions or reuse a package key as a device key.
     return try create(
       name: imported.name, password: localPassword ?? password, files: imported.files,
@@ -222,8 +227,14 @@ public struct VaultStore: Sendable {
       })
     else { throw VaultError.unsupportedFormat }
     try envelope.catalog.validate()
-    guard magic != "LATCHPHRASE-PACKAGE" || envelope.catalog == VaultCatalog() else {
-      throw VaultError.unsupportedFormat
+    if magic == "LATCHPHRASE-PACKAGE" {
+      // The package writer receives raw bytes. Do not forward fields a decoder could ignore
+      // (including duplicate keys) or accept more object bytes than a project can hold.
+      guard envelope.catalog == VaultCatalog(),
+        envelope.objects.allSatisfy({ UUID(uuidString: $0.key)?.uuidString == $0.key }),
+        envelope.objects.values.reduce(0, { $0 + $1.count - 28 }) <= VaultLimits.maximumProjectBytes,
+        try VaultCrypto.encode(envelope) == data
+      else { throw VaultError.unsupportedFormat }
     }
     return envelope
   }

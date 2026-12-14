@@ -14,7 +14,7 @@ extension PrivateTextView {
     case selectLine, moveUp, moveDown, copyUp, copyDown, indent, outdent, save
   }
 
-  private var activeWorkspace: WorkspaceModel? {
+  var activeWorkspace: WorkspaceModel? {
     guard let workspace, workspace.workspaceVisible, !workspace.busy, !workspace.pendingSecurityLock,
       workspace.promptReview == nil, workspace.copyDraft == nil, !workspace.decrypting,
       workspace.jump == nil, workspace.editor.view === self, !workspace.editor.preview,
@@ -56,7 +56,7 @@ extension PrivateTextView {
   }
 
   func editMenu() -> NSMenu? {
-    guard !hasMarkedText(), !isProcessingInput, documentID == nil || activeWorkspace != nil else {
+    guard !revoked, !hasMarkedText(), !isProcessingInput, documentID == nil || activeWorkspace != nil else {
       return nil
     }
     let menu = NSMenu()

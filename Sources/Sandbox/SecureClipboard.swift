@@ -26,8 +26,8 @@ import Combine
     preparedOptions = [.currentHostOnly]
     board.prepareForNewContents(with: preparedOptions)
     guard board.writeObjects([item]) else { ownedChange = nil; return false }
-    ownedChange = board.changeCount
     let revision = board.changeCount
+    ownedChange = revision
     let delay = lifetime
     expires = Date().addingTimeInterval(
       Double(delay.components.seconds) + Double(delay.components.attoseconds) / 1e18)

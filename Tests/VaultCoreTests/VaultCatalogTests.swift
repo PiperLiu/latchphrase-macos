@@ -91,7 +91,11 @@ final class VaultCatalogTests: XCTestCase {
         XCTAssertFalse(String(decoding: data, as: UTF8.self).contains(secret))
       }
       let imported = try store.importPackage(data, password: "independent export passphrase")
-      XCTAssertTrue(imported.showsNameWhenLocked); XCTAssertEqual(imported.passwordHint, "")
+      XCTAssertFalse(imported.showsNameWhenLocked); XCTAssertEqual(imported.passwordHint, "")
+      XCTAssertNil(try store.list().first { $0.id == imported.id }?.displayName)
+      let visible = try store.importPackage(
+        data, password: "independent export passphrase", showsNameWhenLocked: true)
+      XCTAssertEqual(try store.list().first { $0.id == visible.id }?.displayName, session.name)
       XCTAssertEqual(imported.name, session.name)
       let hidden = try store.importPackage(
         data, password: "independent export passphrase",

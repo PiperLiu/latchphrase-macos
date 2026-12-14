@@ -135,6 +135,7 @@ final class WorkspaceLifecycleTests: XCTestCase {
     XCTAssertTrue(model.lock())
     model.install(try model.store.unlock(id: id, password: password))
     XCTAssertNil(model.beginExport(expectedProjectID: id, generation: generation))
+    model.shielded = false
     let fresh = model.securityGeneration
     XCTAssertNotNil(model.beginExport(expectedProjectID: id, generation: fresh))
     model.requestSecurityLock()

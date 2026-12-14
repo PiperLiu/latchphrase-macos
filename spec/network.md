@@ -34,7 +34,7 @@ The OS enforces the UI's lack of networking, and also blocks the local build's h
 
 ## Operation lifetime
 
-`BrokerClient.cancelAll()` synchronously invalidates active connections. Swift Task cancellation and the client timeout share a one-shot completion state with late XPC replies and interruption errors; cancellation before continuation or connection registration is preserved. Workspace security locks cancel the owned upload Task and client, and check cancellation after export encryption before handing bytes to IPC.
+`BrokerClient.cancelAll()` synchronously invalidates active connections. Swift Task cancellation and the client timeout share a one-shot completion state with late XPC replies and interruption errors; cancellation before continuation or connection registration is preserved. Workspace security locks cancel the owned upload Task and client. The app rechecks cancellation, visibility and generation after export encryption and before handing bytes to IPC. Ordinary deactivation revokes a pending handoff. A transfer already handed to the broker can continue until cancelled or locked.
 
 Each accepted broker connection owns at most one active transfer. XPC interruption/invalidation closes the capability, cancels its URLSession, and rejects later work. The transport handles cancellation before start and late delegate callbacks exactly once. Cancellation does not retract bytes a server already received, and shutdown cannot guarantee instantaneous erasure of framework-managed memory. There is no background session intended to survive the app.
 
@@ -48,4 +48,4 @@ No live S3 upload or production Developer ID peer-authentication handshake has b
 
 References: [Apple XPC services](https://developer.apple.com/library/archive/documentation/MacOSX/Conceptual/BPSystemStartup/Chapters/CreatingXPCServices.html), [App Sandbox entitlements](https://developer.apple.com/library/archive/documentation/Miscellaneous/Reference/EntitlementKeyReference/Chapters/EnablingAppSandbox.html), [Code-signing requirement language](https://developer.apple.com/library/archive/documentation/Security/Conceptual/CodeSigningGuide/RequirementLang/RequirementLang.html), [URLSession task delegates](https://developer.apple.com/documentation/foundation/urlsessiontaskdelegate).
 
-The strict package validator accepts only integer envelope versions 1 and 2. Version 2 keeps the exact outer schema and carries directory records solely within its encrypted manifest. Real exports of both versions are covered by the broker wire-contract test; unknown versions remain rejected.
+The current validator accepts only canonical format 3. Older audit evidence describes the formats supported at the time of the original tests.

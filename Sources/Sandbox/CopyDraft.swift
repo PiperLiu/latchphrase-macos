@@ -8,6 +8,11 @@ struct CopyDraft: Identifiable {
   var clipboardSource = false
 }
 
+enum CopyOrigin {
+  case draft(UUID)
+  case review(UUID)
+}
+
 struct EncryptedTransfer: Identifiable {
   let id = UUID()
   let envelope: ChatEnvelopeResult
@@ -39,9 +44,17 @@ extension WorkspaceModel {
   }
 
   func copyEnvelope(
-    _ result: ChatEnvelopeResult, using clipboard: ClipboardController = SecureClipboard.controller
+    _ result: ChatEnvelopeResult, from origin: CopyOrigin,
+    using clipboard: ClipboardController = SecureClipboard.controller
   ) -> Bool {
-    guard workspaceVisible, !pendingSecurityLock, !busy, clipboard.copy(result.message) else { return false }
+    guard workspaceVisible, !pendingSecurityLock, !busy else { return false }
+    switch origin {
+    case .draft(let id):
+      guard copyDraft?.id == id, copyDraft?.resuming == nil else { return false }
+    case .review(let id):
+      guard promptReview?.id == id else { return false }
+    }
+    guard clipboard.copy(result.message) else { return false }
     if result.mode == .separateKey { transfer = EncryptedTransfer(envelope: result) }
     return true
   }
@@ -76,6 +89,7 @@ struct ClipboardStatus: View {
 struct ChatExplanation: View {
   @ObservedObject var model: WorkspaceModel
   let source: String
+  let origin: CopyOrigin
   @State var transferID: UUID?
   var clipboardSource = false
   @State var chatFormat = false
@@ -188,7 +202,7 @@ struct ChatExplanation: View {
             do {
               let value = try ChatEnvelope.seal(
                 source, mode: includeKey && chatFormat ? .includedKey : .separateKey, compact: !chatFormat)
-              copiedMessage = model.copyEnvelope(value)
+              copiedMessage = model.copyEnvelope(value, from: origin)
               failure = !copiedMessage
               if copiedMessage && !includeKey { transferID = model.transfer?.id }
             } catch { failure = true }

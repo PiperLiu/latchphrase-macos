@@ -14,6 +14,7 @@ public enum VaultError: Error, LocalizedError, Equatable {
   case invalidMove
   case invalidProjectName
   case invalidPasswordHint
+  case credentialInCatalog
 
   public var errorDescription: String? {
     switch self {
@@ -30,6 +31,7 @@ public enum VaultError: Error, LocalizedError, Equatable {
     case .invalidMove: "Choose a different folder outside the item being moved."
     case .invalidProjectName: "Enter a project name of up to 512 UTF-8 bytes, without control characters."
     case .invalidPasswordHint: "Use a password hint of up to 128 characters on one line."
+    case .credentialInCatalog: "Remove the password from the hint or visible project name, or hide the name."
     }
   }
 }

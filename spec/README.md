@@ -16,6 +16,7 @@ These documents describe the current implementation. Changes to behavior, format
 | [design](design.md) | Native workbench intent and interaction rules | Sources/Sandbox |
 | [development](development.md) | Build, signing, checks and CI | Makefile, Scripts, Config |
 | [verification](verification.md) | Executed evidence and unverified scenarios | Tests and packaged application |
+| [Workspace privacy review](security-audit-2026-12-14.md) | Idle deadline, native buffers, transfer authorization, device checks, import defaults and package validation | AppKit, session, VaultCore, signed probes |
 | [security audit](security-audit-2026-11-15.md) | Findings, fixes and regression evidence from the first internal audit | All security-sensitive modules |
 | [plaintext persistence audit](security-audit-2026-11-17.md) | Password/key/content write paths, observed file-panel history, cleanup and limits | VaultCore, native UI, preferences, storage probe |
 

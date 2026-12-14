@@ -499,3 +499,7 @@
 "Undo" = "撤销";
 "↵ Go" = "↵ 跳转";
 "Browse containing folder" = "浏览所在文件夹";
+"Remove the password from the hint or visible project name, or hide the name." = "请从提示或公开的项目名称中移除密码，或将项目名称设为隐藏。";
+"Verify device unlock using a temporary Latchphrase test key" = "使用临时测试密钥验证 Latchphrase 本机解锁";
+"Export stopped when the workspace was hidden. Export again to save the package." = "工作区隐藏时已中止导出，请重新导出以保存加密包。";
+"Upload canceled before completion." = "上传已取消，未完成传输。";

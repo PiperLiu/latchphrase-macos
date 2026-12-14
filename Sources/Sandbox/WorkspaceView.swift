@@ -68,7 +68,8 @@ struct WorkspaceView: View {
             Button(L("Retry")) { model.scheduleSave(immediately: true) }.disabled(model.busy || model.saving)
           }.padding(12).background(Color.orange.opacity(0.12))
         }
-        workbench.disabled(model.busy || model.promptReview != nil || model.copyDraft != nil)
+        workbench.id(model.securityGeneration).disabled(
+          model.busy || model.promptReview != nil || model.copyDraft != nil)
       } else {
         library
       }
@@ -116,7 +117,8 @@ struct WorkspaceView: View {
     .sheet(item: $fileAction) { request in FileActionSheet(request: request, model: model) }
     .sheet(item: $model.copyDraft) { draft in
       ChatExplanation(
-        model: model, source: draft.text, transferID: draft.resuming, clipboardSource: draft.clipboardSource)
+        model: model, source: draft.text, origin: .draft(draft.id), transferID: draft.resuming,
+        clipboardSource: draft.clipboardSource)
     }
     .sheet(isPresented: $model.decrypting) {
       DecryptSheet(model: model)
@@ -136,22 +138,21 @@ struct WorkspaceView: View {
       Text(model.error ?? "")
     }
     .onOpenURL { route([$0]) }
-    .onChange(of: model.shielded) { _, hidden in
-      if hidden {
-        filePanel.cancel(); sheet = nil; fileAction = nil; settings = nil; showNetwork = false;
-        libraryQuery = ""
-      }
+    .onChange(of: model.securityGeneration) { _, _ in
+      filePanel.cancel(); sheet = nil; fileAction = nil; settings = nil; showNetwork = false
+      libraryQuery = ""
     }
     .onChange(of: model.session?.id) { _, _ in
       libraryQuery = ""; settings = nil; fileAction = nil; sheet = nil; showNetwork = false
       filePanel.cancel()
     }
-    .task(id: model.notice) {
-      guard !model.notice.isEmpty else { return }
+    .task(id: model.shielded ? "" : model.notice) {
+      guard !model.shielded, !model.notice.isEmpty else { return }
       try? await Task.sleep(for: .seconds(6))
       if !Task.isCancelled { model.notice = "" }
     }
     .onDisappear { filePanel.cancel() }
+    .environment(\.protectedBuffers, model.protectedBuffers)
     .id(language)
   }
 
@@ -475,7 +476,8 @@ struct WorkspaceView: View {
     }
   }
   func presentFileAction(_ kind: FileActionRequest.Kind, path: String) {
-    guard let id = model.session?.id, !model.busy, model.promptReview == nil, !model.pendingSecurityLock
+    guard model.workspaceVisible, let id = model.session?.id, !model.busy, model.promptReview == nil,
+      !model.pendingSecurityLock
     else { return }
     fileAction = FileActionRequest(
       kind: kind, path: path, projectID: id, generation: model.securityGeneration)
@@ -493,7 +495,7 @@ struct WorkspaceView: View {
     if !filePanel.present(
       SystemFilePanel(panel), on: hostingWindow,
       completion: { urls in
-        guard let urls, !urls.isEmpty, model.securityGeneration == generation,
+        guard let urls, !urls.isEmpty, !model.shielded, model.securityGeneration == generation,
           model.session?.id == projectID, !model.pendingSecurityLock
         else { return }
         route(urls, into: folder)
@@ -503,7 +505,8 @@ struct WorkspaceView: View {
     }
   }
   func route(_ urls: [URL], into folder: String? = nil) {
-    guard model.promptReview == nil, !model.decrypting, !urls.isEmpty, !model.busy, !model.pendingSecurityLock
+    guard !model.shielded, model.promptReview == nil, !model.decrypting, !urls.isEmpty, !model.busy,
+      !model.pendingSecurityLock
     else { return }
     guard sheet == nil, fileAction == nil, settings == nil, model.copyDraft == nil else { return }
     do {

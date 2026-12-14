@@ -1,5 +1,14 @@
 # Verification history
 
+## Workspace privacy review — 2026-12-14
+
+On macOS 27.2.1 with Apple Swift 6.4, the requested checkout passed `make format`, `make validate`, `make probe` and `make probe-device-preflight`. The 203 tests comprise 180 XCTest cases (49 storage/Keychain, 88 native/workspace, 43 content), 17 Swift Testing cases and six Python tests. Both localization catalogs contain 450 keys and cover all 403 literal keys. The [review](security-audit-2026-12-14.md) records the changes and limits.
+
+- The signed build had a matching device profile and passed both bundle checks. The packaged diagnostics reported `SANDBOX_NETWORK_DENIED`, `BROKER_DISABLED_WITHOUT_TRUSTED_SIGNING`, `SANDBOX_ENCRYPTED_STORAGE_ROUNDTRIP_PASSED` and `DEVICE_PREFLIGHT_QUERY_PASSED`.
+- Six new native cases cover the continuous idle deadline, delayed busy lock, inactive authorization, immediate native teardown and late callbacks, discarded copy origins, and controlled text deletion and pasteboard output. Three new storage cases cover public-field checks and package validation before writing. Two new Keychain cases use an injected client to exercise the attended diagnostic protocol, including cancellation, cleanup failure and refusal to replace an existing entry.
+- A separate off-screen AppKit test held references to the real SwiftUI workbench's filter and source views. Both were revoked and empty immediately after shielding. Reactivating the same synthetic project created a new editor with its original text and an empty filter. The same run checked file and search navigation, sibling selection, line and column targeting, and the narrow layout.
+- The random-account preflight requested attributes without interaction. No human Touch ID or login password was used. The interactive diagnostic was not run. No personal vault, general clipboard text or live network destination was used. The review did not independently verify cryptographic primitives or production upload infrastructure.
+
 ## Context menus, breadcrumbs and file navigation — 2026-12-14
 
 The target checkout passed `make format`, `make validate` and `make probe`. All 169 XCTest cases passed (44 storage, 82 native/workspace, 43 content), along with 17 Swift Testing cases and six Python tests. Both localization catalogs have 446 keys. The signed build passed bundle verification. The packaged probes reported network denial, disabled uploads and a successful encrypted storage round trip.

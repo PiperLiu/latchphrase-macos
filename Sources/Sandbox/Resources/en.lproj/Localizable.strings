@@ -499,3 +499,7 @@
 "Undo" = "Undo";
 "↵ Go" = "↵ Go";
 "Browse containing folder" = "Browse containing folder";
+"Remove the password from the hint or visible project name, or hide the name." = "Remove the password from the hint or visible project name, or hide the name.";
+"Verify device unlock using a temporary Latchphrase test key" = "Verify device unlock using a temporary Latchphrase test key";
+"Export stopped when the workspace was hidden. Export again to save the package." = "Export stopped when the workspace was hidden. Export again to save the package.";
+"Upload canceled before completion." = "Upload canceled before completion.";

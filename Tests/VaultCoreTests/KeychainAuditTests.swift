@@ -87,6 +87,48 @@ final class KeychainAuditTests: XCTestCase {
     }
   }
 
+  func testDiagnosticChecksPresenceAndDeletesOnlyItsOwnEntryEvenOnCancel() throws {
+    for status in [errSecSuccess, errSecUserCanceled] {
+      let client = KeychainFixture(key: nil)
+      client.simulateProtectedKey = true
+      client.copyStatus = status
+      if status == errSecSuccess {
+        try VaultKeychain.verifyUserPresence(reason: "Fixture", client: client)
+      } else {
+        XCTAssertThrowsError(try VaultKeychain.verifyUserPresence(reason: "Fixture", client: client)) {
+          XCTAssertEqual(($0 as? VaultKeychainError)?.status, errSecUserCanceled)
+        }
+      }
+      XCTAssertEqual(client.interactionDisabled, [true, false, true])
+      XCTAssertEqual(client.reuseDurations, [0, 0, 0])
+      XCTAssertEqual(client.deletions, 1)
+      XCTAssertNil(client.key)
+      XCTAssertTrue(
+        (client.lastQuery?[kSecAttrService as String] as? String)?.hasSuffix(".diagnostic") == true)
+    }
+  }
+
+  func testDiagnosticRefusesPreexistingAndUnprotectedItemsAndReportsCleanupFailure() {
+    let previous = Data(repeating: 1, count: 32)
+    let conflict = KeychainFixture(key: previous)
+    XCTAssertThrowsError(try VaultKeychain.verifyUserPresence(reason: "Fixture", client: conflict))
+    XCTAssertEqual(conflict.key, previous)
+    XCTAssertEqual(conflict.updates, 0)
+    XCTAssertEqual(conflict.deletions, 0)
+    let unprotected = KeychainFixture(key: nil)
+    XCTAssertThrowsError(try VaultKeychain.verifyUserPresence(reason: "Fixture", client: unprotected)) {
+      XCTAssertEqual($0 as? VaultError, .authenticationFailed)
+    }
+    XCTAssertEqual(unprotected.deletions, 1)
+    XCTAssertNil(unprotected.key)
+    let failing = KeychainFixture(key: nil)
+    failing.simulateProtectedKey = true
+    failing.deleteStatus = errSecNotAvailable
+    XCTAssertThrowsError(try VaultKeychain.verifyUserPresence(reason: "Fixture", client: failing)) {
+      XCTAssertTrue($0 is VaultKeychain.DiagnosticCleanupError)
+    }
+  }
+
   func testDeviceKeyRetrievalHasFreshAuthenticationContext() throws {
     let client = KeychainFixture(key: Data(repeating: 3, count: 32))
     let id = UUID()
@@ -105,6 +147,20 @@ private final class KeychainFixture: VaultKeychainClient {
   var updateStatus: OSStatus = errSecSuccess
   var copyStatus: OSStatus = errSecSuccess
   var updates = 0
+  var deletions = 0
+  var simulateProtectedKey = false
+  var deleteStatus: OSStatus = errSecSuccess
+  private var addedScope: [String: Any]?
+  func delete(_ query: [String: Any]) -> OSStatus {
+    deletions += 1
+    for property in [kSecAttrService, kSecAttrAccount] {
+      guard let created = addedScope?[property as String] as? String,
+        created == query[property as String] as? String
+      else { return errSecParam }
+    }
+    if deleteStatus == errSecSuccess { key = nil }
+    return deleteStatus
+  }
   var lastQuery: [String: Any]?
   var lastChanges: [String: Any]?
   var contexts: [LAContext] = []
@@ -115,6 +171,7 @@ private final class KeychainFixture: VaultKeychainClient {
   func add(_ attributes: [String: Any]) -> OSStatus {
     if key != nil { return errSecDuplicateItem }
     guard addStatus == errSecSuccess else { return addStatus }
+    addedScope = attributes
     key = attributes[kSecValueData as String] as? Data
     return errSecSuccess
   }
@@ -133,6 +190,8 @@ private final class KeychainFixture: VaultKeychainClient {
       reuseDurations.append(context.touchIDAuthenticationAllowableReuseDuration)
       interactionDisabled.append(context.interactionNotAllowed)
     }
+    if deletions > 0, key == nil { return errSecItemNotFound }
+    if simulateProtectedKey, interactionDisabled.last == true { return errSecInteractionNotAllowed }
     result.pointee = key as CFTypeRef?
     return copyStatus
   }

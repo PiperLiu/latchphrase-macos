@@ -18,9 +18,9 @@ The default build is ad-hoc signed for this Mac and has network uploads disabled
 ## First project
 
 1. Import a folder, file, or ZIP, or create an empty project. Choose a project name and a password of at least 12 characters.
-2. Files are copied into an encrypted vault in the app's sandbox container. Original files remain unchanged. New empty projects show their name by default. Import forms hide the name by default. Choose **Show project name when locked** to change this, and optionally add a password hint. These visible fields are stored unencrypted on this Mac; files and internal paths remain encrypted.
+2. Files are copied into an encrypted vault in the app's sandbox container. Original files remain unchanged. New empty projects show their name by default. Import forms hide the name by default. Choose **Show project name when locked** to change this, and optionally add a password hint. Keep secrets out of both fields. Creation and package import check for a complete password in them. Later edits have no password to compare against. These visible fields are stored unencrypted on this Mac; files and internal paths remain encrypted.
 3. Select files in the navigator. Edit text, preview basic Markdown, zoom images, and play supported audio from memory. Changes are encrypted in the background after a short pause or with Command-S. Wait for **Saved & encrypted** before relying on the new version. A failed write keeps your draft in memory for retry.
-4. Export the whole project or just the current file as a `.latchpkg` with its own password. The export gets fresh keys. There is no password reset and the local device key cannot recover an export.
+4. Export the whole project or just the current file as a `.latchpkg` with its own password. The export gets fresh keys. Keep the workspace active until the export finishes. Hiding it cancels an outstanding save authorization. Preserve the original package bytes when transferring it. There is no password reset and the local device key cannot recover an export.
 5. Lock with Shift-Command-L. The app also locks after five idle minutes, sleep, or session deactivation; switching apps immediately hides its work surface.
 
 ## Reading and editing
@@ -92,6 +92,8 @@ make test
 make validate
 make hooks
 ```
+
+The packaged offline checks run with `make probe`. See the [privacy review](spec/security-audit-2026-12-14.md) and [device verification](spec/device-unlock.md#signed-diagnostic-commands) for the optional read-only Keychain preflight and attended user-presence check.
 
 Start with [spec index](spec/README.md), [feature matrix](spec/features.md), [security model](spec/security.md), and [verification evidence](spec/verification.md). Agents must keep these synchronized with code.
 

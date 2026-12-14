@@ -38,6 +38,14 @@ Explicit environment/build-setting values take precedence. These local values ar
 
 After installing a correctly provisioned build, open an existing project with its password and enable device unlock in Settings. Previous failed enrollment cannot be recovered because no device key was stored. Keep the same team/app prefix/group for later builds; a changed signing identity/group can require reenrollment. Lock and test both system authentication and password recovery before relying on it.
 
+## Signed diagnostic commands
+
+After `make app`, run `make probe-device-preflight` to perform a read-only, noninteractive attributes query for a fresh random account. It checks the signed identity first. The expected missing-item response confirms only this limited query.
+
+Run `make probe-device` separately with an operator at the Mac. The signed diagnostic creates one random temporary key in a separate diagnostic service using the production access-control settings. It refuses to replace any existing item, requires a noninteractive key read to be denied and then requests user presence through a new authentication context. It checks the retrieved value, attempts deletion on success or cancellation, and checks for absence before reporting success. Cleanup failure has a distinct status. An abrupt process termination can leave the synthetic test item behind. Neither command opens the project library or takes a project ID, password or key as input.
+
+The system can satisfy user presence with the Mac login password. Only an operator can confirm that the actual interaction used Touch ID. These commands are opt-in and separate from the automated suite.
+
 ## Evidence and limits
 
 Unit tests cover noninteractive status classification, missing signing identity, protected ACLs, replacement cancellation, malformed credentials, creation failure/password recovery, delayed enrollment/security locking, and successful injected enrollment with encrypted key/password read-back. Python tests cover profile scoping, signing mismatch, expiry and group/prefix isolation. They do not perform real Touch ID authentication.

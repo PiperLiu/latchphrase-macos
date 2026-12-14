@@ -208,7 +208,9 @@ struct PromptReviewSheet: View {
     }.font(.system(size: 12)).frame(width: 840, height: 560)
       .task(id: options) { await compose() }
       .sheet(isPresented: $showChat) {
-        if ready, let output { ChatExplanation(model: model, source: output.text, chatFormat: true) }
+        if ready, let output {
+          ChatExplanation(model: model, source: output.text, origin: .review(snapshot.id), chatFormat: true)
+        }
       }
       .onDisappear {
         output = nil; builtOptions = nil; showChat = false

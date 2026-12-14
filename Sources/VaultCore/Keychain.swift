@@ -51,6 +51,12 @@ public enum VaultKeychain {
   }
 
   static func save(key: Data, projectID: UUID, client: any VaultKeychainClient) throws {
+    try storeKey(key, matching: query(projectID), replace: true, client: client)
+  }
+
+  private static func storeKey(
+    _ key: Data, matching scope: [String: Any], replace: Bool, client: any VaultKeychainClient
+  ) throws {
     guard key.count == 32 else { throw VaultError.authenticationFailed }
     var error: Unmanaged<CFError>?
     guard
@@ -63,14 +69,15 @@ public enum VaultKeychain {
     let changes: [String: Any] = [
       kSecAttrAccessControl as String: control,
       kSecValueData as String: key,
-      kSecAttrLabel as String: "Latchphrase project device unlock",
+      kSecAttrLabel as String: replace
+        ? "Latchphrase project device unlock" : "Latchphrase temporary device unlock check",
     ]
-    var attributes = query(projectID)
+    var attributes = scope
     attributes.merge(changes) { _, replacement in replacement }
     var status = client.add(attributes)
-    if status == errSecDuplicateItem {
+    if replace && status == errSecDuplicateItem {
       // Update in place: a failed or cancelled replacement must not delete a working key.
-      status = client.update(query(projectID), attributes: changes)
+      status = client.update(scope, attributes: changes)
     }
     guard status == errSecSuccess else { throw VaultKeychainError(status: status) }
   }
@@ -80,22 +87,66 @@ public enum VaultKeychain {
   }
 
   static func load(projectID: UUID, reason: String, client: any VaultKeychainClient) throws -> Data {
+    try readKey(matching: query(projectID), reason: reason, client: client)
+  }
+
+  private static func readKey(
+    matching scope: [String: Any], reason: String?, client: any VaultKeychainClient
+  ) throws -> Data {
     let context = LAContext()
-    context.localizedReason = reason
+    defer { context.invalidate() }
+    if let reason { context.localizedReason = reason } else { context.interactionNotAllowed = true }
     context.touchIDAuthenticationAllowableReuseDuration = 0
-    var attributes = query(projectID)
+    var attributes = scope
     attributes[kSecReturnData as String] = true
     attributes[kSecMatchLimit as String] = kSecMatchLimitOne
     attributes[kSecUseAuthenticationContext as String] = context
     var result: CFTypeRef?
     let status = client.copyMatching(attributes, result: &result)
-    context.invalidate()
     guard status == errSecSuccess else { throw VaultKeychainError(status: status) }
     guard let key = result as? Data, key.count == 32 else {
       throw VaultKeychainError(status: errSecDecode)
     }
     return key
   }
+
+  /// Opt-in signed runtime diagnostic. It cannot select, replace or delete a project credential.
+  public static func verifyUserPresence(reason: String) throws {
+    guard availability() == .readyToEnroll else { throw VaultKeychainError(status: errSecMissingEntitlement) }
+    try verifyUserPresence(reason: reason, client: SystemVaultKeychainClient())
+  }
+
+  static func verifyUserPresence(reason: String, client: any VaultKeychainClient) throws {
+    var scope = query(UUID())
+    scope[kSecAttrService as String] = service + ".diagnostic"
+    var expected = try VaultCrypto.random(32)
+    defer { expected.resetBytes(in: 0..<expected.count) }
+    try storeKey(expected, matching: scope, replace: false, client: client)
+    let outcome = Result<Void, Error> {
+      do {
+        _ = try readKey(matching: scope, reason: nil, client: client)
+        throw VaultError.authenticationFailed
+      } catch let failure as VaultKeychainError where failure.status == errSecInteractionNotAllowed {
+        // Expected while user interaction is explicitly disabled.
+      }
+      var actual = try readKey(matching: scope, reason: reason, client: client)
+      defer { actual.resetBytes(in: 0..<actual.count) }
+      guard actual == expected else { throw VaultError.authenticationFailed }
+    }
+    let status = client.delete(scope)
+    guard status == errSecSuccess || status == errSecItemNotFound else {
+      throw DiagnosticCleanupError()
+    }
+    do {
+      _ = try readKey(matching: scope, reason: nil, client: client)
+      throw DiagnosticCleanupError()
+    } catch let failure as VaultKeychainError where failure.status == errSecItemNotFound {
+      // A normal return and a cancelled prompt both require confirmed removal.
+    } catch { throw DiagnosticCleanupError() }
+    try outcome.get()
+  }
+
+  public struct DiagnosticCleanupError: Error {}
 
   public static func remove(projectID: UUID) throws {
     let status = SecItemDelete(query(projectID) as CFDictionary)
@@ -147,12 +198,14 @@ public enum VaultKeychain {
 
 /// Injection stays local to an individual call; production has no mutable test backend.
 protocol VaultKeychainClient {
+  func delete(_ query: [String: Any]) -> OSStatus
   func add(_ attributes: [String: Any]) -> OSStatus
   func update(_ query: [String: Any], attributes: [String: Any]) -> OSStatus
   func copyMatching(_ query: [String: Any], result: UnsafeMutablePointer<CFTypeRef?>) -> OSStatus
 }
 
 private struct SystemVaultKeychainClient: VaultKeychainClient {
+  func delete(_ query: [String: Any]) -> OSStatus { SecItemDelete(query as CFDictionary) }
   func add(_ attributes: [String: Any]) -> OSStatus { SecItemAdd(attributes as CFDictionary, nil) }
   func update(_ query: [String: Any], attributes: [String: Any]) -> OSStatus {
     SecItemUpdate(query as CFDictionary, attributes as CFDictionary)
