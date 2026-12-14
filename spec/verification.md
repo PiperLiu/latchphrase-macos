@@ -1,5 +1,9 @@
 # Verification history
 
+## Swift 6.3 build compatibility — 2026-12-14
+
+The first GitHub Actions build with Swift 6.3.3 failed to infer the return type of `NSLock.withLock` in the upload completion delegate. Qualifying `self.status` distinguishes the locked property read from the new local constant. The local Swift 6.4 debug build and strict lint passed with the change. The lock, status checks, upload policy and entitlements are unchanged.
+
 ## Guided Agent access — 2026-12-14
 
 On macOS 27.2.1 with Apple Swift 6.4, `make format`, `make validate`, `make probe` and `make probe-device-preflight` passed. All 213 tests passed, including 190 XCTest cases (49 storage, 98 workspace and 43 content), 17 Swift Testing cases and six Python tests. The English and Simplified Chinese catalogs have 524 keys each and cover all 470 literal source keys.

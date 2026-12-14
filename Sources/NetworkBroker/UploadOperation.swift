@@ -93,7 +93,7 @@ final class UploadOperation: NSObject, UploadTransport, URLSessionDataDelegate, 
   }
 
   func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
-    let status = gate.withLock { status }
+    let status = gate.withLock { self.status }
     let accepted = error == nil && (200...299).contains(status)
     finish(status: status, error: accepted ? nil : "The upload did not complete.")
   }
