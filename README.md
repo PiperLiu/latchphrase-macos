@@ -6,7 +6,15 @@ A native macOS workspace for reading and editing encrypted projects. Built from 
 
 [Website](https://latchphrase.birdybank.top/en/) · [Tutorials and shortcuts](https://latchphrase.birdybank.top/en/guide/) · [Privacy](https://latchphrase.birdybank.top/en/privacy/) · [Support](https://latchphrase.birdybank.top/en/support/)
 
-## Run
+## Get Latchphrase
+
+For everyday use, get Latchphrase from the [Mac App Store](https://apps.apple.com/app/id6847141948) when available in your region. Version 1.0.0 was submitted for review on December 14, 2026. The listing may be unavailable until Apple approves and releases it. The submitted app requires Apple silicon and macOS 26 or later.
+
+GitHub releases provide source code only. We do not distribute unsigned or ad-hoc builds, installers or disk images here. You should never need to bypass Gatekeeper to install an official copy.
+
+## Build from source for development
+
+If you have Xcode 26 or later and want to inspect or modify the app, build your own local copy.
 
 ```sh
 make app

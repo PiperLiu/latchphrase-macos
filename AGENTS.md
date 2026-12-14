@@ -25,6 +25,8 @@ Use Xcode 26+ with Swift 6.2+ on macOS 26+. Prefer a focused test while iteratin
 
 Keep changes focused. Preserve user edits. Add tests for altered cryptography, import limits, path handling, persistence, XPC capabilities, or disclosure behavior; avoid tests that merely mirror visual implementation. Test save/read-back and failure recovery for stateful changes. Check English and Simplified Chinese key parity, keyboard focus, appearance, and readable native layouts. Run the packaged app when testing security: `swift run` is an unsandboxed developer executable and does not establish a sandbox guarantee.
 
+Keep GitHub Actions manual. Do not dispatch workflows or add automatic triggers without an explicit maintainer request. Use local checks. Public releases contain source only. Direct users to the Mac App Store for the official binary and keep signing artifacts private.
+
 ## Source and commits
 
 All identifiers, comments, specifications, commit messages, and repository prose are English. UI strings go through `L` and both localization catalogs. Format with Apple's `swift-format`; use Swift 6 concurrency checking. Never ignore a compiler, formatter, or security-contract failure just to commit.
