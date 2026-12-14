@@ -1,0 +1,40 @@
+# Latchphrase
+
+> Open-source encrypted notes, files and text editing on Apple silicon with macOS 26 or later. 本机加密笔记、文件与代码编辑。
+
+Version 1.0.0 was submitted for Mac App Store review on December 14, 2026. Availability depends on Apple and the storefront. The official distribution channel is the Mac App Store. GitHub releases contain source only.
+
+- [Mac App Store](https://apps.apple.com/app/id6847141948)
+- [Source 1.0.0](https://github.com/PiperLiu/latchphrase-macos/tree/1.0.0)
+- [MIT license](https://github.com/PiperLiu/latchphrase-macos/blob/1.0.0/LICENSE)
+- [Security limits](https://github.com/PiperLiu/latchphrase-macos/blob/1.0.0/spec/security.md)
+
+## English
+
+- [Product and demos](https://latchphrase.birdybank.top/en/)
+- [Guide and keyboard shortcuts](https://latchphrase.birdybank.top/en/guide/)
+- [Support](https://latchphrase.birdybank.top/en/support/)
+- [Privacy policy](https://latchphrase.birdybank.top/en/privacy/)
+- [Security FAQ](https://latchphrase.birdybank.top/en/security/)
+- [Does Latchphrase send my files to the cloud?](https://latchphrase.birdybank.top/en/security/#local)
+- [How does Latchphrase encrypt my notes on Mac?](https://latchphrase.birdybank.top/en/security/#storage)
+- [Does importing a folder encrypt the originals?](https://latchphrase.birdybank.top/en/security/#import)
+- [Can someone who intercepts a message read encrypted clipboard text?](https://latchphrase.birdybank.top/en/security/#clipboard)
+- [Can an AI agent browse my files over MCP?](https://latchphrase.birdybank.top/en/security/#mcp)
+- [How do I move an encrypted project to another Mac?](https://latchphrase.birdybank.top/en/security/#backup)
+- [Where can I download the official Mac app?](https://latchphrase.birdybank.top/en/security/#download)
+
+## 简体中文
+
+- [产品和演示](https://latchphrase.birdybank.top/zh/)
+- [使用指南与快捷键](https://latchphrase.birdybank.top/zh/guide/)
+- [技术支持](https://latchphrase.birdybank.top/zh/support/)
+- [隐私政策](https://latchphrase.birdybank.top/zh/privacy/)
+- [安全问答](https://latchphrase.birdybank.top/zh/security/)
+- [Latchphrase 会把文件上传到云端吗？](https://latchphrase.birdybank.top/zh/security/#local)
+- [Mac 上的笔记是怎样加密保存的？](https://latchphrase.birdybank.top/zh/security/#storage)
+- [导入文件夹后，原文件也会被加密吗？](https://latchphrase.birdybank.top/zh/security/#import)
+- [截获聊天消息的人能读到加密剪贴板的内容吗？](https://latchphrase.birdybank.top/zh/security/#clipboard)
+- [AI Agent 能通过 MCP 浏览整个项目吗？](https://latchphrase.birdybank.top/zh/security/#mcp)
+- [怎样把加密项目迁移到另一台 Mac？](https://latchphrase.birdybank.top/zh/security/#backup)
+- [在哪里下载官方 Mac 版？](https://latchphrase.birdybank.top/zh/security/#download)

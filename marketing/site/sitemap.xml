@@ -1,1 +1,58 @@
-<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>https://latchphrase.birdybank.top/en/</loc></url><url><loc>https://latchphrase.birdybank.top/en/guide/</loc></url><url><loc>https://latchphrase.birdybank.top/en/support/</loc></url><url><loc>https://latchphrase.birdybank.top/en/privacy/</loc></url><url><loc>https://latchphrase.birdybank.top/zh/</loc></url><url><loc>https://latchphrase.birdybank.top/zh/guide/</loc></url><url><loc>https://latchphrase.birdybank.top/zh/support/</loc></url><url><loc>https://latchphrase.birdybank.top/zh/privacy/</loc></url></urlset>
+<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">
+  <url><loc>https://latchphrase.birdybank.top/en/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://latchphrase.birdybank.top/en/"/>
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://latchphrase.birdybank.top/zh/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://latchphrase.birdybank.top/"/>
+  </url>
+  <url><loc>https://latchphrase.birdybank.top/zh/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://latchphrase.birdybank.top/en/"/>
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://latchphrase.birdybank.top/zh/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://latchphrase.birdybank.top/"/>
+  </url>
+  <url><loc>https://latchphrase.birdybank.top/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://latchphrase.birdybank.top/en/"/>
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://latchphrase.birdybank.top/zh/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://latchphrase.birdybank.top/"/>
+  </url>
+  <url><loc>https://latchphrase.birdybank.top/en/guide/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://latchphrase.birdybank.top/en/guide/"/>
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://latchphrase.birdybank.top/zh/guide/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://latchphrase.birdybank.top/en/guide/"/>
+  </url>
+  <url><loc>https://latchphrase.birdybank.top/zh/guide/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://latchphrase.birdybank.top/en/guide/"/>
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://latchphrase.birdybank.top/zh/guide/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://latchphrase.birdybank.top/en/guide/"/>
+  </url>
+  <url><loc>https://latchphrase.birdybank.top/en/support/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://latchphrase.birdybank.top/en/support/"/>
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://latchphrase.birdybank.top/zh/support/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://latchphrase.birdybank.top/en/support/"/>
+  </url>
+  <url><loc>https://latchphrase.birdybank.top/zh/support/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://latchphrase.birdybank.top/en/support/"/>
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://latchphrase.birdybank.top/zh/support/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://latchphrase.birdybank.top/en/support/"/>
+  </url>
+  <url><loc>https://latchphrase.birdybank.top/en/privacy/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://latchphrase.birdybank.top/en/privacy/"/>
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://latchphrase.birdybank.top/zh/privacy/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://latchphrase.birdybank.top/en/privacy/"/>
+  </url>
+  <url><loc>https://latchphrase.birdybank.top/zh/privacy/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://latchphrase.birdybank.top/en/privacy/"/>
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://latchphrase.birdybank.top/zh/privacy/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://latchphrase.birdybank.top/en/privacy/"/>
+  </url>
+  <url><loc>https://latchphrase.birdybank.top/en/security/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://latchphrase.birdybank.top/en/security/"/>
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://latchphrase.birdybank.top/zh/security/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://latchphrase.birdybank.top/en/security/"/>
+  </url>
+  <url><loc>https://latchphrase.birdybank.top/zh/security/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://latchphrase.birdybank.top/en/security/"/>
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://latchphrase.birdybank.top/zh/security/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://latchphrase.birdybank.top/en/security/"/>
+  </url>
+</urlset>

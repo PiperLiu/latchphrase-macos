@@ -1,3 +1,5 @@
+import { discovery, sitemap } from './discovery.mjs';
+import { questions } from './questions.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -6,7 +8,7 @@ const github='https://github.com/PiperLiu/latchphrase-macos';
 const mail='piperliu@foxmail.com';
 const origin='https://latchphrase.birdybank.top';
 const store='https://apps.apple.com/app/id6847141948';
-const pages=['','guide/','support/','privacy/'];
+const pages=['','guide/','support/','privacy/','security/'];
 const asset=(s)=>'/assets/'+s;
 const save=(p,s)=>{fs.mkdirSync(path.dirname('site/'+p),{recursive:true});fs.writeFileSync('site/'+p,s)};
 const esc=s=>s.replaceAll('&','&amp;').replaceAll('"','&quot;').replaceAll('<','&lt;');
@@ -21,16 +23,35 @@ for(const l of ['en','zh']){
   const file=(id)=>asset(l+'-'+id+'.png');
   const fig=(id,title)=>'<img loading="lazy" alt="'+esc(title)+'" src="'+file(id)+'">';
   const a=(href,title,cs='')=>'<a class="'+cs+'" href="'+href+'">'+title+'</a>';
-  const links=[t('Overview','概览'),t('Guide','使用指南'),t('Support','技术支持'),t('Privacy','隐私政策')];
+  const links=[t('Overview','概览'),t('Guide','指南'),t('Support','支持'),t('Privacy','隐私'),t('Security','安全问答')];
+  const faq=questions(t);
+  const titles=[
+    t('Latchphrase — Encrypted notes, files and clipboard for Mac','Latchphrase — Mac 加密笔记、文件保险箱与剪贴板加密'),
+    t('Latchphrase for Mac — Setup, keyboard shortcuts and MCP guide','Latchphrase 使用教程 — 快捷键、加密备份与 MCP 配对'),
+    t('Latchphrase support — Passwords, imports and MCP troubleshooting','Latchphrase 技术支持 — 忘记密码、导入失败与 Agent 排查'),
+    t('Latchphrase privacy policy — Mac app and website','Latchphrase 隐私政策 — Mac 应用和网站如何处理数据'),
+    t('Latchphrase security FAQ — Local encryption, clipboard and MCP','Latchphrase 安全问答 — 本地文件加密、剪贴板与 AI 访问')
+  ];
+  const summaries=[
+    t('Keep notes, code and files in encrypted projects on your Mac. Search offline, back up with a separate password and approve one MCP read at a time. Open source.','用开源 Mac 应用 Latchphrase 在本机加密保存笔记、代码和文件。支持离线搜索、独立密码备份、剪贴板密文与密钥分开发送，以及逐次授权的 MCP 读取。'),
+    t('Create an encrypted project, use 21 Mac shortcuts, restore a .latchpkg backup, send an encrypted message and pair a local MCP client.','从第一个加密项目开始，查阅 21 组 Mac 快捷键，学习恢复 .latchpkg 加密备份、分开发送密文和密钥、给本机 MCP 客户端授予一次读取权限。'),
+    t('Find help for forgotten passwords, file imports, encrypted saves and local MCP clients. Learn how to contact the developer without sending private data.','排查 Mac 本机密码解锁、文件导入、加密保存和 MCP 配对问题。了解如何在不发送私人文件或密钥的情况下联系开发者。'),
+    t('What the Latchphrase Mac App Store edition stores locally, when text leaves the app, and how to delete projects or contact the developer.','了解 Latchphrase 商店版在 Mac 本机保存哪些信息、文本何时离开应用，以及如何删除项目或联系开发者。'),
+    t('Seven answers with source references on Argon2id and AES-GCM, imported originals, clipboard history, AI agent access and recovering an encrypted backup.','从 1.0.0 源码核对 Argon2id 和 AES-GCM 的作用、导入后原件是否加密、剪贴板历史的风险、MCP 授权范围和备份迁移步骤。')
+  ];
   const tag=(text)=>'<div class="kicker">'+text+'</div>';
-  const page=(i,title,desc,body)=>{
+  const page=(i,body)=>{
     const here=base+pages[i],alt='/'+other+'/'+pages[i];
-    const nav=pages.map((s,j)=>'<a '+(i===j?'aria-current="page" ':'')+'href="'+base+s+'">'+links[j]+'</a>').join('');
+    const nav=[0,1,4,2,3].map(j=>'<a '+(i===j?'aria-current="page" ':'')+'href="'+base+pages[j]+'">'+links[j]+'</a>').join('');
     const Brand=a(base,icon+'Latchphrase','brand');
-    const en=origin+'/en/'+pages[i],cn=origin+'/zh/'+pages[i];
-    const head='<!doctype html><html lang="'+loc+'"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+esc(title)+'</title><meta name="description" content="'+esc(desc)+'"><meta property="og:title" content="'+esc(title)+'"><meta property="og:description" content="'+esc(desc)+'"><meta property="og:image" content="'+origin+file('editor')+'"><meta property="og:url" content="'+origin+here+'"><meta name="theme-color" content="#090c13"><link rel="canonical" href="'+origin+here+'"><link rel="alternate" hreflang="en" href="'+en+'"><link rel="alternate" hreflang="zh-Hans" href="'+cn+'"><link rel="alternate" hreflang="x-default" href="'+en+'"><link rel="icon" href="/assets/icon.png"><link rel="stylesheet" href="/assets/main.css">'+(i===0?'<script defer src="/assets/demo.js"></script>':'')+'</head>';
+    const metadata=discovery({
+      language:l, route:pages[i], title:titles[i], description:summaries[i], navLabel:links[i],
+      imageAlt:t('Latchphrase for Mac with the Night Atlas sample project','Latchphrase 与「观星手记」示例项目'),
+      questions:faq
+    });
+    const head='<!doctype html><html lang="'+loc+'"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'+metadata+'<meta name="theme-color" content="#090c13"><link rel="icon" href="/assets/icon.png"><link rel="stylesheet" href="/assets/main.css">'+(i===0?'<script defer src="/assets/demo.js"></script>':'')+'</head>';
     const header='<header><nav class="wrap">'+Brand+'<div class="links">'+nav+'</div><div class="langs">'+a(alt,langIcon+t('简体中文','English'))+'</div></nav></header>';
-    const footer='<footer><div class="wrap"><span>© 2026 PiperLiu　·　Latchphrase</span><div class="links">'+a(base+'guide/',links[1])+a(base+'support/',links[2])+a(base+'privacy/',links[3])+a(github,'GitHub ↗')+'</div></div></footer>';
+    const footer='<footer><div class="wrap"><span>© 2026 PiperLiu　·　Latchphrase</span><div class="links">'+a(base+'guide/',links[1])+a(base+'security/',links[4])+a(base+'support/',links[2])+a(base+'privacy/',links[3])+a(github,'GitHub ↗')+'</div></div></footer>';
     save(here.slice(1)+'index.html',head+'<body>'+header+'<main>'+body+'</main>'+footer+'</body></html>');
   };
   const shots=[
@@ -60,14 +81,17 @@ for(const l of ['en','zh']){
   const facts=[
     [t('Device only','只在本机'),t('No account, cloud sync or in-app analytics.','无需账号，没有云同步或应用内统计。')],
     [t('Five-minute lock','五分钟闲置锁定'),t('Switching apps hides your workspace immediately.','切换应用时立即隐藏工作区。')],
-    [t('Open source','源码开放'),t('Read the Swift code and build it yourself.','查看 Swift 源码，也可以自行编译。')]];
-  const hero='<section class="hero">'+orbit+'<div class="wrap"><div>'+tag('macOS 26+　/　v1.0.0')+'<h1>'+t('Private notes.<br><em>Local keys.</em>','私密笔记，<br><em>密钥留在本机。</em>')+'</h1><p class="intro">'+t('An encrypted workspace for notes, code and files on Mac. Search across your project. Share only the lines you choose.','在 Mac 上加密保存笔记、代码和文件。搜索整个项目，只分享你选中的几行。')+'</p><div class="actions">'+a('#demo',t('Try a sample ↓','体验交互演示 ↓'),'button main')+a(github,t('Source on GitHub ↗','查看 GitHub 源码 ↗'),'button')+'</div><p class="require">'+t('Apple silicon · English & Simplified Chinese','Apple 芯片 · 支持简体中文与英语')+'</p></div><figure class="stage"><div class="frame"><div class="bar"><i></i><i></i><i></i><span>Latchphrase</span></div><img src="'+file('editor')+'" width="2048" height="1208" alt="'+t('Swift source open in the encrypted Night Atlas project','观星手记项目中的 Swift 文件与目录树')+'"></div><figcaption class="serial">'+t('01 / LOCAL WORKSPACE　·　SAMPLE PROJECT','01 / 本机工作区　·　示例项目')+'</figcaption></figure></div></section>';
-  const home=hero+'<section class="band"><div class="wrap">'+facts.map(([k,v])=>'<p><strong>'+k+'</strong>'+v+'</p>').join('')+'</div></section><section class="wrap block" data-tabs>'+tag('01　/　WORKSPACE')+'<h2>'+t('From draft to handoff.','从草稿到分享')+'</h2>'+tour+'</section><section class="lab block" id="demo" data-tabs><div class="wrap">'+tag('02　/　LAB')+'<h2>'+t('Follow the data.','看看数据去了哪里')+'</h2><p class="lead">'+t('Try AES-GCM on a sample sentence in this browser. This illustrates one encryption step, not the vault format. The Agent is simulated. No access to your files, clipboard or real clients.','浏览器会对示例文字执行 AES-GCM 加解密，仅演示其中一步，不生成实际项目文件。Agent 为模拟客户端。演示不读取你的文件、剪贴板，也不连接真实客户端。')+'</p>'+demos+'</div></section><section class="wrap end"><div><h2>'+t('Get Latchphrase','获取 Latchphrase')+'</h2><p>'+t('Build the open-source app now. The Mac App Store listing becomes accessible after Apple approves the release.','可以从开源仓库自行编译。Mac App Store 页面将在 Apple 审核通过并发布后开放。')+'</p></div>'+a(store,'Mac App Store ↗','button')+'</section>';
-  page(0,t('Latchphrase — Encrypted notes, files and clipboard for Mac','Latchphrase — Mac 加密笔记、文件保险箱与剪贴板加密'),t('Explore local encrypted projects, code editing and one-read MCP sharing with an open-source Mac app.','开源的 Mac 本机加密工作区。编辑笔记和代码，导出加密备份，按需让 MCP 客户端读取一次快照。'),home);
+    [t('Open source','源码开放'),t('Review the Swift implementation on GitHub.','在 GitHub 上核对 Swift 实现。')]];
+  const hero='<section class="hero">'+orbit+'<div class="wrap"><div>'+tag('macOS 26+　/　v1.0.0')+'<h1>'+t('Private notes.<br><em>Local keys.</em>','私密笔记，<br><em>密钥留在本机。</em>')+'</h1><p class="intro">'+t('An encrypted workspace for notes, code and files on Mac. Search across your project. Share only the lines you choose.','在 Mac 上加密保存笔记、代码和文件。搜索整个项目，只分享你选中的几行。')+'</p><div class="actions">'+a('#get','Mac App Store ↓','button main')+a('#demo',t('Try a sample ↓','体验交互演示 ↓'),'button')+'</div><p class="require">'+t('Apple silicon · Free at launch · Submitted for review','Apple 芯片 · 首发免费 · 已提交审核')+'</p></div><figure class="stage"><div class="frame"><div class="bar"><i></i><i></i><i></i><span>Latchphrase</span></div><img fetchpriority="high" src="'+file('editor')+'" width="2048" height="1208" alt="'+t('Swift source open in the encrypted Night Atlas project','观星手记项目中的 Swift 文件与目录树')+'"></div><figcaption class="serial">'+t('01 / LOCAL WORKSPACE　·　SAMPLE PROJECT','01 / 本机工作区　·　示例项目')+'</figcaption></figure></div></section>';
+  const explore='<section class="wrap sources">'+tag('03　/　SECURITY')+'<h2>'+t('What stays private?','哪些内容仍然私密？')+'</h2>'+
+    '<div class="reading">'+[2,3,4].map(i=>a(base+'security/#'+faq[i].id,'<span>'+faq[i].title+'</span><span aria-hidden="true">↗</span>')).join('')+'</div>'+
+    a(base+'security/',t('All seven answers and source references →','阅读全部七个问答和源码依据 →'))+'</section>';
+  const home=hero+'<section class="band"><div class="wrap">'+facts.map(([k,v])=>'<p><strong>'+k+'</strong>'+v+'</p>').join('')+'</div></section><section class="wrap block" data-tabs>'+tag('01　/　WORKSPACE')+'<h2>'+t('From draft to handoff.','从草稿到分享')+'</h2>'+tour+'</section><section class="lab block" id="demo" data-tabs><div class="wrap">'+tag('02　/　LAB')+'<h2>'+t('Follow the data.','看看数据去了哪里')+'</h2><p class="lead">'+t('Try AES-GCM on a sample sentence in this browser. This illustrates one encryption step, not the vault format. The Agent is simulated. No access to your files, clipboard or real clients.','浏览器会对示例文字执行 AES-GCM 加解密，仅演示其中一步，不生成实际项目文件。Agent 为模拟客户端。演示不读取你的文件、剪贴板，也不连接真实客户端。')+'</p>'+demos+'</div></section>'+explore+'<section id="get" class="wrap end"><div><h2>'+t('Get Latchphrase for Mac','获取 Mac 版 Latchphrase')+'</h2><p>'+t('For the official app, use the Mac App Store. Version 1.0.0 was submitted for review on December 14, 2026. The listing may be unavailable until Apple approves it or in unsupported regions.','请通过 Mac App Store 下载官方版本。1.0.0 已于 2026 年 12 月 14 日提交审核，审核通过前或在尚未上架的地区，商店页面可能无法打开。')+'</p><p>'+t('For developers, GitHub provides ','开发者可以从 GitHub 获取')+a(github,t('source code','源码'))+t(' to build locally. We do not offer unofficial installers.','并自行编译。我们不提供未认证的安装包。')+'</p></div>'+a(store,t('View in Mac App Store ↗','前往 Mac App Store ↗'),'button main')+'</section>';
+  page(0,home);
   const paragraph=(s)=>'<p>'+s+'</p>';
   const section=(id,h,body)=>'<section id="'+id+'"><h2>'+h+'</h2>'+body+'</section>';
   const list=(items)=>'<ol>'+items.map(s=>'<li>'+s+'</li>').join('')+'</ol>';
-  const doc=(id,eyebrow,title,desc,sections)=>page(id,title+' · Latchphrase',desc,'<article class="wrap doc">'+tag(eyebrow)+'<h1>'+title+'</h1><p class="lede">'+desc+'</p><nav>'+sections.map(([id,h])=>a('#'+id,h)).join('')+'</nav>'+sections.map(s=>section(...s)).join('')+'</article>');
+  const doc=(id,eyebrow,title,desc,sections)=>page(id,'<article class="wrap doc">'+a(base,'Latchphrase / '+links[id],'crumb')+tag(eyebrow)+'<h1>'+title+'</h1><p class="lede">'+desc+'</p><nav>'+sections.map(([anchor,h],n)=>a('#'+anchor,id===4?faq[n].label:h)).join('')+'</nav>'+sections.map(s=>section(...s)).join('')+'</article>');
   const keyRows=[
     ['⌘N','Create a project or file','新建项目或文件'],['⌘P / ⌘O','Quick Open inside a project','项目内快速打开'],['⌃G','Go to line and column','跳转行列'],['⇧⌘.','Browse the enclosing folder','浏览同级文件'],['⇧⌘E','Focus files','聚焦文件树'],['⌘B','Toggle sidebar','切换侧边栏'],['⇧⌘F','Search across files','跨文件搜索'],['⌘F / ⌥⌘F','Find / replace','查找与替换'],['⌘G / ⇧⌘G','Next / previous match','下一处或上一处匹配'],['F2','Rename focused item','重命名当前项'],['⌘L','Select line','选择整行'],['⌥↑ / ⌥↓','Move lines','上下移动行'],['⇧⌥↑ / ⇧⌥↓','Duplicate lines','上下复制行'],['⌥Z','Toggle wrapping','切换自动换行'],['⌘S','Save and encrypt','加密保存'],['⇧⌘C','Encrypt the selection','加密选区'],['⇧⌘P','Add lines to selection list','行段加入多选清单'],['⌃⌥⌘A','Agent access','Agent 访问'],['⇧⌘I','Import into a project','导入到当前项目'],['⌥⌘E','Export encrypted package','导出加密包'],['⇧⌘L','Lock the project','锁定当前项目']
   ];
@@ -98,13 +122,20 @@ for(const l of ['en','zh']){
     ])+fig('setup',t('Configure local MCP','配置本机 MCP'))+fig('pair',t('Pairing prompt','配对提示词'))+fig('agent',t('Review an Agent snapshot','核对分享快照'))],
     ['keys',t('Keyboard shortcuts','快捷键'),keysTable]
   ]);
-  const contact=a('mailto:'+mail,mail);
+  doc(4,'SECURITY　/　04',t('Security FAQ','安全问答'),
+    t('What Latchphrase 1.0.0 protects, what remains visible and what you control. Each answer links to the versioned source or specification.','Latchphrase 1.0.0 会保护什么，哪些信息仍然可见，哪些操作由你决定。每个答案都附有对应版本的源码或规格。'),
+    faq.map(({id,title,answer,source,reference,route})=>[
+      id,title,paragraph(answer)+'<div class="verify">'+a(id==='download'?store:base+route,
+        id==='download'?'Mac App Store ↗':t('Related steps →','查看操作 →'))+
+        a(github+'/blob/1.0.0/'+source,reference+' ↗')+'</div>'
+    ]));
+  const contact='<!--email_off-->'+a('mailto:'+mail,mail)+'<!--/email_off-->';
   doc(2,'HELP　/　02',t('Support','技术支持'),t('Help with Latchphrase on macOS 26 or later.','适用于 macOS 26 及以上版本的 Latchphrase。'),[
     ['contact',t('Contact the developer','联系开发者'),paragraph(t('Email PiperLiu at ','写信给开发者 PiperLiu，邮箱为 ')+contact+t('. Include your macOS and Latchphrase versions, the steps and what happened. For a non-sensitive bug you can also open a ', '。请附系统版本、应用版本、复现步骤和现象。没有隐私信息的问题也可以在 ')+a(github+'/issues','GitHub Issue')+t('.',' 中提交。'))+paragraph(t('For security issues, email privately first. Do not send passwords, keys, pairing codes, clipboard contents, private file names, projects or raw logs. Use invented text.','安全问题请先私下邮件联系。不要发送密码、密钥、配对码、剪贴板内容、私有文件名、项目或原始日志。请用虚构内容复现。'))],
     ['password',t('Forgot a password?','忘记密码怎么办？'),paragraph(t('There is no reset service. If you already enabled device unlock, try it on the same Mac. If it works, export an encrypted backup immediately with a new, separate password and verify it. An export password cannot be recovered.','没有服务器重置途径。已启用本机解锁的项目可以在原 Mac 上尝试验证身份。成功后立即用独立的新密码导出并验证备份。导出密码无法找回。'))],
     ['save',t('Save or import failed?','无法保存或导入？'),paragraph(t('Keep the app open. Free disk space, restore access to the destination and choose Retry. Import a smaller selection and review skipped items. Import does not protect files left in their original location.','保持应用打开，检查剩余空间和目标目录权限后点重试。尝试减少导入内容并检查跳过的条目。原位置的文件不受导入副本的加密保护。'))],
     ['mcp',t('Client cannot read?','客户端无法读取？'),paragraph(t('Check the app path and channel, keep the same client process running and verify the time remaining. If a connection failed after approval, the read may already be consumed. Revoke and pair again.','请核对应用路径与通道号，保持同一客户端进程运行，并检查有效期。授权后连接中断也可能消耗读取机会。撤销后重新配对。'))+paragraph(a(base+'guide/#agent',t('Pairing instructions','配对教程')))],
-    ['distribution',t('Source and availability','源码与发行'),paragraph(t('The source is distributed under the MIT license. Official Mac App Store builds launch free and may become paid downloads. The maintainer intends to keep the source open and retain store proceeds. ','源码以 MIT 许可发布。官方商店版首发免费，未来可能改为付费下载。维护者计划持续开放源码，商店收入归维护者。')+a(github+'/blob/main/CONTRIBUTING.md',t('Contribution terms','贡献约定')))]
+    ['distribution',t('Source and availability','源码与发行'),paragraph(a(store,'Mac App Store ↗')+t(' is the recommended installation channel when available. GitHub contains source for developers to compile locally. No unofficial packages are distributed.',' 是推荐的官方下载渠道。上架前或所在地区不支持时，商店链接可能无法打开。GitHub 只提供源码，供开发者自行编译。'))+paragraph(t('The source is distributed under the MIT license. Official Mac App Store builds launch free and may become paid downloads. The maintainer intends to keep the source open and retain store proceeds. ','源码以 MIT 许可发布。官方商店版首发免费，未来可能改为付费下载。维护者计划持续开放源码，商店收入归维护者。')+a(github+'/blob/main/CONTRIBUTING.md',t('Contribution terms','贡献约定')))]
   ]);
   doc(3,'PRIVACY　/　03',t('Privacy policy','隐私政策'),t('Effective December 14, 2026 · Latchphrase 1.0.0 for Mac and this website.','生效日期 2026 年 12 月 14 日 · 适用于 Mac 版 Latchphrase 1.0.0 及本网站。'),[
     ['app',t('What stays on your Mac','本机数据'),paragraph(t('PiperLiu does not collect personal data through the Mac App Store app. The app needs no account. It has no analytics, ad SDK, tracking, cloud sync or developer-operated recovery service. Both the store app and its upload helper lack network access.','PiperLiu 不通过 Mac App Store 应用收集个人数据。应用无需账号，没有统计、广告 SDK、跟踪、云同步或开发者托管的恢复服务。商店版主程序和上传辅助进程均无网络访问权限。'))+paragraph(t('The app reads files and folders you select to create encrypted local copies. Workspace contents are decrypted in memory. Project names you choose to display and optional password hints remain readable in the local catalog. Originals, exports and device backups remain under your control. Settings such as language and MCP channel stay local.','应用读取你选定的文件和目录以创建本机加密副本，工作区在内存中解密。你选择公开的项目名与可选密码提示在本机目录中可见。原件、导出包和设备备份由你管理。语言与 MCP 通道等偏好保存在本机。'))],
@@ -114,9 +145,26 @@ for(const l of ['en','zh']){
     ['site',t('Website and support','网站与支持'),paragraph(t('Opening a website uses your browser. Cloudflare delivers this site and may process IP addresses and request metadata to serve and secure it. We add no advertising or analytics trackers. The demos use sample text in the browser and do not access your clipboard or projects. Apple, GitHub and email providers apply their own policies when you use their services.','访问网站会使用浏览器。Cloudflare 提供网站托管，可能为交付和保护网站处理 IP 地址和请求元数据。我们不添加广告或分析跟踪器。演示仅在浏览器中处理示例文字，不读取剪贴板或项目。使用 Apple、GitHub 或邮件服务时，适用各自的隐私政策。'))+paragraph(t('If you email support, the developer receives your address and the information you choose to send. It is used to answer your request and retained only as needed for follow-up or legal obligations. For access, correction or deletion requests, contact ','发送支持邮件时，开发者会收到你的邮箱及你主动提供的信息，仅用于回复和必要的后续处理，或依法留存。如需查询、更正或删除，请联系 ')+contact+t('. Do not send secrets.','。请勿发送秘密。'))+paragraph(a('https://www.cloudflare.com/privacypolicy/',t('Cloudflare privacy policy','Cloudflare 隐私政策')))]
   ]);
 }
-save('index.html','<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="/assets/main.css"><title>Latchphrase · English / 简体中文</title><script defer src="/assets/locale.js"></script></head><body><main class="wrap doc"><h1>Latchphrase</h1><a href="/en/">English</a> · <a href="/zh/">简体中文</a></main></body></html>');
+save('index.html','<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Latchphrase · Encrypted notes for Mac · Mac 加密笔记</title><meta name="description" content="Latchphrase is an open-source Mac app for encrypted notes, files and local MCP sharing. Latchphrase 是开源的 Mac 本机加密工作区。"><link rel="canonical" href="'+origin+'/"><link rel="alternate" hreflang="en" href="'+origin+'/en/"><link rel="alternate" hreflang="zh-Hans" href="'+origin+'/zh/"><link rel="alternate" hreflang="x-default" href="'+origin+'/"><meta property="og:title" content="Latchphrase for Mac"><meta property="og:description" content="Encrypted notes, files and one-read MCP access."><meta property="og:image" content="'+origin+'/assets/en-share.png"><meta property="og:url" content="'+origin+'/"><meta property="og:type" content="website"><link rel="icon" href="/assets/icon.png"><link rel="stylesheet" href="/assets/main.css"><script defer src="/assets/locale.js"></script></head><body><main class="wrap doc"><h1>Latchphrase</h1><p>Encrypted notes and files on Mac.</p><nav><a href="/en/" hreflang="en">English</a><a href="/zh/" lang="zh-Hans" hreflang="zh-Hans">简体中文</a></nav></main></body></html>');
 save('assets/locale.js',"location.replace((navigator.language || '').startsWith('zh') ? '/zh/' : '/en/');\n");
-save('404.html','<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="/assets/main.css"><title>404 · Latchphrase</title><main class="wrap doc"><h1>404</h1><a href="/en/">Latchphrase</a> · <a href="/zh/">返回首页</a></main></html>');
-save('robots.txt','User-agent: *\nAllow: /\nSitemap: '+origin+'/sitemap.xml\n');
-save('sitemap.xml','<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'+['en','zh'].flatMap(l=>pages.map(p=>'<url><loc>'+origin+'/'+l+'/'+p+'</loc></url>')).join('')+'</urlset>');
+save('404.html','<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="/assets/main.css"><meta name="robots" content="noindex"><title>404 · Latchphrase</title><main class="wrap doc"><h1>404</h1><a href="/en/">Latchphrase</a> · <a href="/zh/">返回首页</a></main></html>');
+save('robots.txt','User-agent: OAI-SearchBot\nAllow: /\n\nUser-agent: *\nAllow: /\nSitemap: '+origin+'/sitemap.xml\n');
+save('sitemap.xml',sitemap(pages));
+// A short human-readable index of first-party references, independent of search indexing.
+const refs = ['# Latchphrase', '',
+  '> Open-source encrypted notes, files and text editing on Apple silicon with macOS 26 or later. 本机加密笔记、文件与代码编辑。',
+  '', 'Version 1.0.0 was submitted for Mac App Store review on December 14, 2026. Availability depends on Apple and the storefront. The official distribution channel is the Mac App Store. GitHub releases contain source only.',
+  '', '- [Mac App Store](' + store + ')', '- [Source 1.0.0](' + github + '/tree/1.0.0)',
+  '- [MIT license](' + github + '/blob/1.0.0/LICENSE)', '- [Security limits](' + github + '/blob/1.0.0/spec/security.md)'
+];
+for (const lang of ['en','zh']) {
+  const t = (a,b) => lang === 'en' ? a : b;
+  const base = origin + '/' + lang + '/';
+  refs.push('', '## ' + t('English','简体中文'), '');
+  const titles = t(['Product and demos','Guide and keyboard shortcuts','Support','Privacy policy','Security FAQ'],
+                   ['产品和演示','使用指南与快捷键','技术支持','隐私政策','安全问答']);
+  for(const [i,p] of pages.entries()) refs.push('- [' + titles[i] + '](' + base + p + ')');
+  for (const q of questions(t)) refs.push('- [' + q.title + '](' + base + 'security/#' + q.id + ')');
+}
+save('llms.txt',refs.join('\n')+'\n');
 save('_headers',"/*\n  Content-Security-Policy: default-src 'none'; img-src 'self'; style-src 'self'; script-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'\n  Referrer-Policy: no-referrer\n  X-Content-Type-Options: nosniff\n  Permissions-Policy: microphone=(), camera=(), geolocation=(), clipboard-read=(), clipboard-write=()\n  X-Frame-Options: DENY\n");

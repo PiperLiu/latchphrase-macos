@@ -17,6 +17,10 @@ try {
   const page = await browser.newPage({ reducedMotion: 'reduce' });
   page.setDefaultTimeout(5000);
   const errors = [];
+  const titles = new Set();
+  const descriptions = new Set();
+  const sitemap = readFileSync(join(root, 'sitemap.xml'), 'utf8');
+  const store = 'https://apps.apple.com/app/id6847141948';
   page.on('pageerror', err => errors.push(err.message));
   page.on('console', msg => { if (msg.type() === 'error') errors.push(msg.text()); });
   await page.route('**/*', route => {
@@ -30,19 +34,59 @@ try {
   });
 
   for (const locale of ['zh', 'en']) {
-    for (const path of ['', 'support/', 'privacy/', 'guide/']) {
+    for (const path of ['', 'support/', 'privacy/', 'guide/', 'security/']) {
       await page.goto(host + '/' + locale + '/' + path);
+      const title = await page.title();
+      const description = await page.locator('meta[name=description]').getAttribute('content');
+      assert(title.includes('Latchphrase') && !titles.has(title));
+      assert(description.length > 18 && !descriptions.has(description));
+      titles.add(title);
+      descriptions.add(description);
+      const canonical = await page.locator('link[rel=canonical]').getAttribute('href');
+      assert.equal(canonical, page.url());
+      assert(sitemap.includes('<loc>' + canonical + '</loc>'));
+      for (const [lang, entry] of [['en', 'en'], ['zh-Hans', 'zh'], ['x-default', path ? 'en' : '']]) {
+        const target = entry ? host + '/' + entry + '/' + path : host + '/';
+        assert.equal(await page.locator('link[hreflang="' + lang + '"]').getAttribute('href'), target);
+      }
+      const card = await page.locator('meta[property="og:image"]').getAttribute('content');
+      assert.equal(card, host + '/assets/' + locale + '-share.png');
+      const bytes = readFileSync(file(new URL(card).pathname));
+      assert.equal(bytes.readUInt32BE(16), 1200);
+      assert.equal(bytes.readUInt32BE(20), 630);
+      const data = JSON.parse(await page.locator('script[type="application/ld+json"]').textContent());
+      const [site, app, current] = data['@graph'];
+      assert.equal(current.url, canonical);
+      assert.equal(current.about['@id'], app['@id']);
+      assert.equal(current.isPartOf['@id'], site['@id']);
+      assert.equal(app.softwareVersion, '1.0.0');
+      assert(!app.aggregateRating && !app.review && !app.downloadUrl);
+      if (path === 'security/') {
+        assert.equal(current.mainEntity.length, 7);
+        for (const q of current.mainEntity) {
+          const selector = new URL(q['@id']).hash;
+          assert.equal(await page.innerText(selector + ' h2'), q.name);
+          assert.equal(await page.innerText(selector + ' p'), q.acceptedAnswer.text);
+        }
+      }
+      if (path === 'guide/') assert.equal(await page.locator('tbody tr').count(), 21);
       const links = await page.locator('a').evaluateAll(els => els.map(el => el.href));
+      if (!path || path === 'security/' || path === 'support/') assert(links.includes(store));
       for (const href of links) {
+        assert(!/\.(?:dmg|pkg|zip|app)(?:[?#]|$)/i.test(href));
         const url = new URL(href);
         if (url.origin !== host) continue;
         const target = file(url.pathname);
         assert(existsSync(target), href);
         if (url.hash) assert(readFileSync(target, 'utf8').includes('id="' + url.hash.slice(1) + '"'), href);
       }
-      for (const width of [1366, 375, 1024, 320]) {
+      for (const width of [1366, 768, 375, 1024, 320]) {
         await page.setViewportSize({ width, height: 846 });
-        assert(await page.evaluate(() => document.documentElement.scrollWidth) <= width, page.url());
+        assert(await page.evaluate(() => document.documentElement.scrollWidth) <= width, page.url() + ' at ' + width);
+        if (process.env.PREVIEW_DIR && [1366, 375].includes(width) && ['', 'security/'].includes(path)) {
+          const name = locale + (path ? '-questions-' : '-home-') + width + '.png';
+          await page.screenshot({path: join(process.env.PREVIEW_DIR, name), fullPage: true, animations: 'disabled'});
+        }
       }
       if (path) continue;
       await page.setViewportSize({ width: 1366, height: 850 });
@@ -68,8 +112,11 @@ try {
       assert.match(await page.innerText('#phase'), /0 \/ 1/);
     }
   }
+  assert.equal(titles.size, 10);
+  assert.equal((sitemap.match(/<loc>/g) || []).length, 11);
+  assert.equal((sitemap.match(/<xhtml:link/g) || []).length, 33);
   assert.deepEqual(errors, []);
-  console.log('Verified 8 localized pages at 4 widths, internal links and all 3 demos.');
+  console.log('Verified 10 pages at 5 widths, metadata, FAQ, store links and 3 demos.');
 } finally {
   await browser.close();
 }
